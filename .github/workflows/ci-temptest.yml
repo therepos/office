@@ -33,8 +33,8 @@ jobs:
           $src = $src.Substring(0, $src.IndexOf("`nif (`$Product) {")) -replace '(?m)^param\(.*$', ''
           . ([scriptblock]::Create($src))
           $items = @(Get-Removable 'Excel'); $items | Format-Table Leaf, Note, From, Path -AutoSize | Out-String -Width 200 | Write-Host
-          $names = ($items | ForEach-Object { $_.Leaf }) -join ','
-          if ($names -ne 'excelEY.xlam,excelUI-EY.xlam,excelUI.xlam,Other Tool.xlam,Elsewhere.xlam') { throw "Unexpected list: $names" }
+          $names = ($items | ForEach-Object { $_.Leaf } | Sort-Object) -join ','
+          if ($names -ne 'Elsewhere.xlam,excelEY.xlam,excelUI.xlam,excelUI-EY.xlam,Other Tool.xlam') { throw "Unexpected list: $names" }
           foreach ($n in 'Elsewhere.xlam', 'excelEY.xlam', 'excelUI.xlam') { [void](Remove-Found ($items | Where-Object { $_.Leaf -eq $n })) }
           $v = Vals; Write-Host $v; Get-ChildItem $dir | ForEach-Object { $_.Name }
           if ($v -match 'Elsewhere|excelEY|excelUI\.xlam' -or $v -notmatch 'keep\.xlsb' -or $v -notmatch 'excelUI-EY\.xlam') { throw 'Registry wrong after removals' }
