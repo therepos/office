@@ -1,0 +1,15 @@
+# TEMPORARY: shows the installer menu. Removed after the test.
+name: Temp installer test
+on:
+  push:
+    branches: [ 'claude/**' ]
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts\mksetup.ps1 -Product excelUI -Out excelUIsetup.cmd
+          (echo 1& echo 1& echo 2& echo 2& echo 0) | excelUIsetup.cmd

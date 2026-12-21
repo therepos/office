@@ -21,7 +21,7 @@
 # =============================================================================
 param([string]$Product = '', [string]$Action = '')
 
-$Version   = '2026.12.21.3'
+$Version   = '2026.12.21.4'
 $Repo      = 'therepos/office'
 $Title     = 'OFFICE ADD-INS'
 $ToolDir   = Join-Path $env:LOCALAPPDATA 'uisetup'
@@ -550,10 +550,10 @@ function Show-Addin($a, [bool]$Root) {
         for ($i = 0; $i -lt $rows.Count; $i++) {
             $key = "$($i + 1)"; $keys += $key
             switch ($rows[$i]) {
-                'install' { Write-Option $key "$verb$(if ($latest) { "   [$($latest.Version)]" })" }
+                'install' { Write-Option $key ("$($verb.PadRight(7))$(if ($latest) { "   [$($latest.Version)]" })").TrimEnd() }
                 'packs'   {
                     $on = @($packs | Where-Object { Test-Installed $_ } | ForEach-Object { $_.Label })
-                    Write-Option $key "Packs   [$(if ($on.Count) { $on -join ', ' } else { 'none' })]"
+                    Write-Option $key "$('Packs'.PadRight(7))   [$(if ($on.Count) { $on -join ', ' } else { 'none' })]"
                 }
                 'remove'  { Write-Option $key 'Remove' }
                 'back'    { Write-Option $key 'Back' }
