@@ -57,6 +57,7 @@ office
    the ExcelUI tab.
 - **Remove** - lists every add-in found for that Office app, also ones from elsewhere. A key removes
    that one, after asking.
+- The keys are the same on every screen: `<` back. `>` more. `Esc` main menu. `0` exits.
 
 ## Changes
 
