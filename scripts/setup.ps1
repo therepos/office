@@ -1,31 +1,31 @@
 # Purpose: Install, update or remove the excelUI, wordUI and deckUI Office add-ins, and switch excelUI packs on or off
 # =============================================================================
 # Usage:
-#   <name>setup.cmd  double-click (from the release zip): this script for one add-in
-#   1 = Install      or Update when it is installed
-#   2 = Packs        excelUI only: optional feature sets (EY, ...), a key switches one on or off
-#   3 = Remove       lists every add-in of that Office app found on this PC (these, old ones, others);
+#   addinsetup.cmd   double-click (from the release zip): this script
+#   1-3 = an add-in  opens its menu: Install (or Update), Packs, Remove
+#   4 = Install all  or Update all when every add-in is installed; updates the packs that are on too
+#       Packs        excelUI only: optional feature sets (EY, ...), a key switches one on or off
+#       Remove       lists every add-in of that Office app found on this PC (these, old ones, others);
 #                    a key removes that one cleanly (file and load-at-start entries), after asking
 #   <  = Back       Left arrow too; after a result it shows the menu again
 #   >  = More       Right arrow too: the next page of a long list
 #   Esc             the main menu
 #   0 = Exit
-#   -Product <name>  that add-in's menu; with -Action install|remove no menu at all
-#   no parameters    a menu of all add-ins
+#   -Product <name|all> -Action install|remove   no menu
 #
 # Note:
-#   No admin. Downloads the add-in from its latest GitHub release. Excel and PowerPoint add-ins go to the
+#   No admin. Downloads the add-ins from the latest GitHub release (one release has them all). Excel and PowerPoint add-ins go to the
 #   AddIns folder and are set to load at start (Excel: Options OPEN value; PowerPoint: its AddIns key);
 #   wordUI goes to Word's STARTUP folder. The Office app must be closed.
 #   A pack is a small add-in of its own (excelUI-<pack>.xlam) that adds a group to the ExcelUI tab.
-#   This is the only copy of the installer: each release packs it into <name>setup.cmd (scripts/mksetup.ps1).
+#   This is the only copy of the installer: each release packs it into addinsetup.cmd (scripts/mksetup.ps1).
 #   To add an add-in or a pack, add a row to $Addins (a pack names its add-in in Parent).
 #   Replaces: an older add-in file the pack took over (excelEY.xlam). Installing excelUI removes that file
 #   and switches the pack on in its place, so the same buttons stay.
 # =============================================================================
 param([string]$Product = '', [string]$Action = '')
 
-$Version   = '2026.12.22.3'
+$Version   = '2026.12.22.4'
 $Repo      = 'therepos/office'
 $Title     = 'OFFICE ADD-INS'
 $ToolDir   = Join-Path $env:LOCALAPPDATA 'uisetup'
@@ -35,14 +35,14 @@ $RowKeys   = '123456789abcdefghijklmnopqrstuvwxyz'   # row keys of a list: 1-9, 
 $AddinExts = @{ Excel = @('.xlam', '.xla'); Word = @('.dotm', '.dot'); PowerPoint = @('.ppam', '.ppa') }
 $Addins = @(
     [pscustomobject]@{ Name = 'excelUI'; Label = 'excelUI'; File = 'excelUI.xlam'; App = 'Excel'; Process = 'EXCEL'
-                       TagPrefix = 'excelUI-v'; Parent = ''; Where = 'the ExcelUI tab is on the ribbon' }
+                       Parent = ''; Where = 'the ExcelUI tab is on the ribbon' }
     [pscustomobject]@{ Name = 'excelUI-EY'; Label = 'EY'; File = 'excelUI-EY.xlam'; App = 'Excel'; Process = 'EXCEL'
-                       TagPrefix = 'excelUI-EY-v'; Parent = 'excelUI'; Where = 'the EY Retain group is on the ExcelUI tab'
+                       Parent = 'excelUI'; Where = 'the EY Retain group is on the ExcelUI tab'
                        Replaces = 'excelEY.xlam' }
     [pscustomobject]@{ Name = 'wordUI'; Label = 'wordUI'; File = 'wordUI.dotm'; App = 'Word'; Process = 'WINWORD'
-                       TagPrefix = 'wordUI-v'; Parent = ''; Where = 'the WordUI tab is on the ribbon' }
+                       Parent = ''; Where = 'the WordUI tab is on the ribbon' }
     [pscustomobject]@{ Name = 'deckUI'; Label = 'deckUI'; File = 'deckUI.ppam'; App = 'PowerPoint'; Process = 'POWERPNT'
-                       TagPrefix = 'deckUI-v'; Parent = ''; Where = 'the DeckUI tab is on the ribbon' }
+                       Parent = ''; Where = 'the DeckUI tab is on the ribbon' }
 )
 
 # The say and menukey blocks started as copies from therepos/windows; the menu keys follow the rules of
@@ -197,6 +197,7 @@ function Read-Confirm([string]$Prompt) {
 #  STATE
 # =====================================================================
 function Get-Packs($a) { return @($Addins | Where-Object { $_.Parent -eq $a.Name }) }
+function Get-Tops { return @($Addins | Where-Object { -not $_.Parent }) }
 function Get-DestDir($a) {
     if ($a.App -eq 'Word') { return (Join-Path $env:APPDATA 'Microsoft\Word\STARTUP') }
     return (Join-Path $env:APPDATA 'Microsoft\AddIns')
@@ -224,38 +225,31 @@ function Set-InstalledVersion($a, [string]$Ver) {
     } catch {}
 }
 
-# Latest release of the add-in (Version, Url); $null when GitHub cannot be reached or has none.
-# All add-ins release from one repository, so the list is read once, page by page
-$script:Releases = $null
-function Get-Releases {
-    if ($null -ne $script:Releases) { return $script:Releases }
-    $all = @()
+# The latest release, read once; $null when GitHub cannot be reached or has none
+$script:Release = $null
+function Get-Release {
+    if ($null -ne $script:Release) { return $script:Release }
+    $best = $null; $bestV = $null
     try {
         try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
-        for ($page = 1; $page -le 10; $page++) {
-            $list = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=100&page=$page" -Headers @{ 'User-Agent' = 'addin-setup' } -TimeoutSec 20 -ErrorAction Stop
-            $n = 0
-            foreach ($r in $list) { $all += $r; $n++ }
-            if ($n -lt 100) { break }
+        $list = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=100" -Headers @{ 'User-Agent' = 'addin-setup' } -TimeoutSec 20 -ErrorAction Stop
+        foreach ($r in $list) {
+            if ($r.draft -or $r.prerelease -or "$($r.tag_name)" -notmatch '^v(\d+\.\d+\.\d+)$') { continue }
+            $v = [version]$Matches[1]
+            if ($null -eq $bestV -or $v -gt $bestV) { $best = $r; $bestV = $v }
         }
     } catch {}
-    $script:Releases = $all
-    return $all
+    $script:Release = $best
+    return $best
 }
+# The add-in in that release (Version, Url)
 function Get-Latest($a) {
-    $best = $null; $bestV = $null
-    foreach ($r in @(Get-Releases)) {
-        $tag = "$($r.tag_name)"
-        if ($tag -notlike "$($a.TagPrefix)*" -or $r.draft -or $r.prerelease) { continue }
-        $v = $null
-        try { $v = [version]$tag.Substring($a.TagPrefix.Length) } catch { continue }
-        if ($null -eq $bestV -or $v -gt $bestV) { $best = $r; $bestV = $v }
+    $r = Get-Release
+    if (-not $r) { return $null }
+    foreach ($as in $r.assets) {
+        if ($as.name -eq $a.File) { return [pscustomobject]@{ Version = "$($r.tag_name)"; Url = "$($as.browser_download_url)" } }
     }
-    if (-not $best) { return $null }
-    $url = ''
-    foreach ($as in $best.assets) { if ($as.name -eq $a.File) { $url = "$($as.browser_download_url)" } }
-    if (-not $url) { return $null }
-    return [pscustomobject]@{ Version = "v$bestV"; Url = $url }
+    return $null
 }
 function Get-StatusText($a) {
     $latest = Get-Latest $a
@@ -459,15 +453,15 @@ function Install-Addin($a) {
         return $false
     }
     Set-InstalledVersion $a $ver
-    # An older add-in that one of this add-in's packs replaces: remove it and switch that pack on
+    # Its packs: one that is on is updated too; an older add-in a pack replaces is removed and that pack switched on
+    $ok = $true
     foreach ($p in @(Get-Packs $a)) {
-        if (-not (Test-Legacy $p)) { continue }
-        if (-not (Remove-Legacy $p)) { continue }
-        if (-not (Test-Installed $p)) { [void](Install-Addin $p) }
+        $on = Test-Installed $p
+        if (Test-Legacy $p) { if (Remove-Legacy $p) { $on = $true } else { $ok = $false } }
+        if ($on -and -not (Install-Addin $p)) { $ok = $false }
     }
-    Write-Host ''
-    Say "  Open $($a.App): $($a.Where)." 'Gray'
-    return $true
+    if (-not $a.Parent) { Say "  Open $($a.App): $($a.Where)." 'Gray' }
+    return $ok
 }
 
 # The older add-in a pack replaces (Replaces = its file name): its file in the add-in folder, or an entry that
@@ -670,11 +664,29 @@ function Show-Packs($a, [string]$Head) {
     }
 }
 
-# Returns 'quit' when Exit was chosen
-# -Root: the add-in's menu is the main menu (started for one add-in), so it has no Back
-function Show-Addin($a, [bool]$Root) {
+# Installs or updates every add-in. Returns 'quit' on Exit
+function Install-All([string]$Screen) {
+    $tops = @(Get-Tops)
+    foreach ($a in $tops) {
+        $w = Wait-AppClosed $Screen $a
+        if ($w -ne 'ok') { return $w }
+    }
+    Clear-Host
+    Write-Banner $Screen
+    $n = 0
+    foreach ($a in $tops) {
+        Say "  $($a.Name)" 'White'
+        if (Install-Addin $a) { $n++ }
+        Write-Host ''
+    }
+    Say "  $n of $($tops.Count) add-ins installed." $(if ($n -eq $tops.Count) { 'Green' } else { 'Yellow' })
+    if ((Read-Footer) -eq '0') { return 'quit' }
+}
+
+# Menu of one add-in. Returns 'quit' when Exit was chosen
+function Show-Addin($a) {
     $last = '1'
-    $head = if ($Root) { $Title } else { "$Title > $($a.Name)" }
+    $head = "$Title > $($a.Name)"
     $packs = @(Get-Packs $a)
     while ($true) {
         $installed = Test-Installed $a
@@ -682,7 +694,6 @@ function Show-Addin($a, [bool]$Root) {
         $verb = if ($installed) { 'Update' } else { 'Install' }
         Clear-Host
         Write-Banner $head
-        if ($Root) { Say "  Version $Version" 'Gray' }
         Say "  $($a.Name) for $($a.App): $(Get-StatusText $a)" 'Gray'
         Write-Host ''
         # Rows in order; the key is the row number
@@ -701,7 +712,7 @@ function Show-Addin($a, [bool]$Root) {
                 'remove'  { Write-Option $key 'Remove' }
             }
         }
-        if (-not $Root) { Write-Option '<' 'Back'; $keys += '<' }
+        Write-Option '<' 'Back'; $keys += '<'
         Write-Option '0' 'Exit'
         Write-Host ''
         $k = Read-MenuKey "Choose 0-$($rows.Count)" $keys $last
@@ -729,35 +740,34 @@ function Show-Addin($a, [bool]$Root) {
 }
 
 if ($Product) {
-    $a = $Addins | Where-Object { $_.Name -ieq $Product } | Select-Object -First 1
-    if (-not $a) { Say "  Unknown add-in '$Product'. Use: $(($Addins | ForEach-Object { $_.Name }) -join ', ')" 'Red' }
-    elseif ($Action -ieq 'remove') { [void](Remove-Addin $a) }
-    elseif ($Action -ieq 'install' -or $Action -ieq 'update') { [void](Install-Addin $a) }
-    elseif ($Action) { Say "  Unknown action '$Action'. Use: install, remove" 'Red' }
-    else {
-        # Started for one add-in (<name>setup.cmd): its menu is the whole tool
-        $Title = "$($a.Name.ToUpper()) SETUP"
-        try { $Host.UI.RawUI.WindowTitle = "$($a.Name) Setup" } catch {}
-        [void](Show-Addin $a $true)
-    }
+    $list = @(if ($Product -ieq 'all') { Get-Tops } else { $Addins | Where-Object { $_.Name -ieq $Product } })
+    if (-not $list.Count) { Say "  Unknown add-in '$Product'. Use: all, $(($Addins | ForEach-Object { $_.Name }) -join ', ')" 'Red' }
+    elseif ($Action -ieq 'remove') { foreach ($a in $list) { [void](Remove-Addin $a) } }
+    elseif ($Action -ieq 'install' -or $Action -ieq 'update') { foreach ($a in $list) { [void](Install-Addin $a) } }
+    else { Say "  Unknown action '$Action'. Use: install, remove" 'Red' }
 } else {
+    try { $Host.UI.RawUI.WindowTitle = 'Office Add-ins' } catch {}
     $last = ''
+    # Main menu
     while ($true) {
         Clear-Host
         Write-Banner $Title
         Say "  Version $Version" 'Gray'
         Write-Host ''
-        $tops = @($Addins | Where-Object { -not $_.Parent })
-        $width = ($tops | ForEach-Object { $_.Name.Length } | Measure-Object -Maximum).Maximum
+        $tops = @(Get-Tops)
+        $verb = if (@($tops | Where-Object { -not (Test-Installed $_) }).Count) { 'Install all' } else { 'Update all' }
+        $width = (@($tops | ForEach-Object { $_.Name.Length }) | Measure-Object -Maximum).Maximum
+        $all = "$($tops.Count + 1)"
         for ($i = 0; $i -lt $tops.Count; $i++) {
             Write-Option "$($i + 1)" ("{0}   [{1}]" -f $tops[$i].Name.PadRight($width), (Get-StatusText $tops[$i]))
         }
+        Write-Option $all $verb
         Write-Option '0' 'Exit'
         Write-Host ''
-        $choice = Read-MenuKey "Choose 0-$($tops.Count)" '0123456789'.Substring(0, $tops.Count + 1) $last
+        $choice = Read-MenuKey "Choose 0-$all" '0123456789'.Substring(0, [int]$all + 1) $last
         if ($choice -eq '0') { break }
         $last = $choice
-        $result = Show-Addin $tops[[int]$choice - 1] $false
+        $result = if ($choice -eq $all) { Install-All "$Title > $verb" } else { Show-Addin $tops[[int]$choice - 1] }
         if (@($result) -contains 'quit') { break }
     }
 }

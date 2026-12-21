@@ -18,18 +18,11 @@ jobs:
         with: { python-version: '3.x' }
       - run: |
           pip install --quiet oletools
-          mkdir -p out
-          python scripts/vbabuild.py excelUI excelUI/excelUI.xlam out/excelUI.xlam
-          python scripts/vbabuild.py wordUI wordUI/wordUI.dotm out/wordUI.dotm
-          python scripts/vbabuild.py deckUI deckUI/deckUI.ppam out/deckUI.ppam
-          for d in excelUI/packs/*/; do
-            p=$(basename "$d")
-            python scripts/vbabuild.py "$d" "$d/excelUI-$p.xlam" "out/excelUI-$p.xlam"
-          done
-      - name: Every add-in and pack is known to the installer
+          scripts/build.sh out
+      - name: Every pack is known to the installer
         shell: pwsh
         run: |
-          foreach ($n in 'excelUI', 'wordUI', 'deckUI') { ./scripts/mksetup.ps1 -Product $n -Out "out/${n}setup.cmd" }
+          ./scripts/mksetup.ps1 -Out out/addinsetup.cmd
           $setup = Get-Content scripts/setup.ps1 -Raw
           foreach ($d in Get-ChildItem excelUI/packs -Directory) {
             if ($setup -notmatch "Name = 'excelUI-$($d.Name)'") { throw "Pack $($d.Name) has no row in scripts/setup.ps1 (`$Addins)." }

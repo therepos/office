@@ -1,11 +1,12 @@
 ## Usage
 
-Download the zip from the add-in's latest release, unzip it and double-click `<name>setup.cmd`.
+Download [addinsetup.zip](https://github.com/therepos/office/releases/latest/download/addinsetup.zip),
+unzip it and double-click `addinsetup.cmd`. Pick an add-in, or all of them.
 
-- [excelUI](https://github.com/therepos/office/releases?q=excelUI-v&expanded=true) - Excel.
-- [wordUI](https://github.com/therepos/office/releases?q=wordUI-v&expanded=true) - Word.
-- [deckUI](https://github.com/therepos/office/releases?q=deckUI-v&expanded=true) - PowerPoint.
-- [officejs](officejs/README.md) - Outlook and Excel on the web.
+- **excelUI** - Excel.
+- **wordUI** - Word.
+- **deckUI** - PowerPoint.
+- [officejs](officejs/README.md) - Outlook and Excel on the web, installed on its own.
 
 ## Structure
 
@@ -20,43 +21,47 @@ office
 ├── deckUI
 ├── officejs
 └── scripts
+    ├── build.sh
     ├── vbabuild.py
     ├── vbaseal.py
     ├── setup.ps1
     ├── setup.cmd
     ├── mksetup.ps1
-    ├── tidy-releases.sh
     └── compile-check.ps1
 ```
 
-- **workflows** - on every change to `main`, GitHub builds the add-in, publishes a release and deletes
-   merged branches. Other branches get a build check only.
+- **workflows** - on every change to `main`, GitHub builds the add-ins, publishes them as one release and
+   deletes merged branches. The newest 2 releases stay. Other branches get a build check only.
 - **excelUI**, **wordUI**, **deckUI** - one add-in each: its modules (`.bas`, `.cls`), its ribbon
    (`<name>.xml`) and its shell.
 - **packs** - optional features of excelUI for one entity or project, such as `EY`.
 - **officejs** - the web add-ins.
+- **build.sh** - builds and seals every add-in and pack, with the two scripts below.
 - **vbabuild.py** - builds the add-in from the modules, the ribbon and the shell. No Office needed.
 - **vbaseal.py** - seals the built add-in so the VBA editor cannot open its code.
-- **setup.ps1** - the one installer of every add-in.
-- **setup.cmd**, **mksetup.ps1** - pack the installer into the `<name>setup.cmd` of each release.
-- **tidy-releases.sh** - keeps the newest 2 releases of each add-in.
+- **setup.ps1** - the installer.
+- **setup.cmd**, **mksetup.ps1** - pack the installer into the `addinsetup.cmd` of each release.
 - **compile-check.ps1** - compiles every module in the real Office apps. See Compile check below.
 
 ## Installer
 
 ```
-<name>setup.cmd
-├── Install
-├── Update
-├── Packs
-└── Remove
+addinsetup.cmd
+├── excelUI, wordUI, deckUI
+│   ├── Install
+│   ├── Update
+│   ├── Packs
+│   └── Remove
+└── Install all
 ```
 
-- **`<name>setup.cmd`** - double-click to run. No admin needed. Close the Office app first.
+- **`addinsetup.cmd`** - double-click to run. No admin needed. Close the Office app first.
 - **Install** - downloads the latest release and sets it to load when the Office app starts.
-- **Update** - the same, over the installed one. Also replaces the old `excelEY` with the EY pack.
+- **Update** - the same, over the installed one. Also updates the packs that are on, and
+   replaces the old `excelEY` with the EY pack.
 - **Packs** - excelUI only. A key switches a pack on or off. A pack that is on adds its own group to
    the ExcelUI tab.
+- **Install all** - all three at once. `Update all` once they are installed.
 - **Remove** - lists every add-in found for that Office app, also ones from elsewhere. A key removes
    that one, after asking.
 - The keys are the same on every screen: `<` back. `>` more. `Esc` main menu. `0` exits.
