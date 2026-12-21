@@ -1,0 +1,27 @@
+# TEMPORARY: shows the installer's menus with typed keys. Removed after the test.
+name: Temp installer test
+on:
+  push:
+    branches: [ 'claude/**' ]
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare
+        shell: powershell
+        run: |
+          $dir = "$env:APPDATA\Microsoft\AddIns"; New-Item -ItemType Directory -Force $dir | Out-Null
+          .\scripts\setup.ps1 -Product excelUI -Action install
+          1..23 | ForEach-Object { Set-Content ("$dir\tool{0:d2}.xlam" -f $_) 'x' }
+          .\scripts\mksetup.ps1 -Product excelUI -Out excelUIsetup.cmd
+          Set-Content keys1.txt '3', '>', '<', '>', '2', 'esc', '2', '<', '0' -Encoding ascii
+          Set-Content keys2.txt '3', '1', '', '2', '1', '0' -Encoding ascii
+      - name: "Remove, More, Back, More, pick, Esc to main menu, Packs, Back, Exit"
+        shell: cmd
+        run: excelUIsetup.cmd < keys1.txt
+      - name: "Remove, pick, Enter at the stop shows the list again, Packs, toggle, Exit"
+        if: always()
+        shell: cmd
+        run: excelUIsetup.cmd < keys2.txt

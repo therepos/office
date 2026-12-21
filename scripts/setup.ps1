@@ -6,6 +6,9 @@
 #   2 = Packs        excelUI only: optional feature sets (EY, ...), a key switches one on or off
 #   3 = Remove       lists every add-in of that Office app found on this PC (these, old ones, others);
 #                    a key removes that one cleanly (file and load-at-start entries), after asking
+#   <  = Back       Left arrow too; after a result it shows the menu again
+#   >  = More       Right arrow too: the next page of a long list
+#   Esc             the main menu
 #   0 = Exit
 #   -Product <name>  that add-in's menu; with -Action install|remove no menu at all
 #   no parameters    a menu of all add-ins
@@ -22,7 +25,7 @@
 # =============================================================================
 param([string]$Product = '', [string]$Action = '')
 
-$Version   = '2026.12.22.2'
+$Version   = '2026.12.22.3'
 $Repo      = 'therepos/office'
 $Title     = 'OFFICE ADD-INS'
 $ToolDir   = Join-Path $env:LOCALAPPDATA 'uisetup'
@@ -42,7 +45,8 @@ $Addins = @(
                        TagPrefix = 'deckUI-v'; Parent = ''; Where = 'the DeckUI tab is on the ribbon' }
 )
 
-# The say and menukey blocks are copied from therepos/windows (scripts/sync-blocks.sh), so the look matches
+# The say and menukey blocks started as copies from therepos/windows; the menu keys follow the rules of
+# therepos/proxmox (AGENTS.md): < Back, > More, Esc main menu, 0 Exit, the same on every screen
 # >>> say
 function Say($msg, $color = 'Gray') { Write-Host $msg -ForegroundColor $color }
 # <<< say
@@ -53,6 +57,9 @@ $script:MenuRows = New-Object System.Collections.ArrayList
 function Read-MenuKey([string]$Prompt, [string]$Valid, [string]$Default = '') {
     $rows = @($script:MenuRows | Where-Object { $Valid.Contains($_.Key) })
     $script:MenuRows.Clear()
+    # Esc goes to the main menu: every menu with Back picks Back at once until a menu without Back shows
+    $back = @($rows | Where-Object { $_.Text -eq 'Back' }) | Select-Object -First 1
+    if (-not $back) { $script:MenuHome = $false } elseif ($script:MenuHome) { return $back.Key }
     # Back and More show < and > instead of their key, so the prompt leaves their keys out: 'Choose 0-5' -> 'Choose 0-4'
     $navKeys = @($rows | Where-Object { $_.Show -ne $_.Key } | ForEach-Object { $_.Key.ToLower() })
     if ($navKeys.Count -and $Prompt -match '^Choose (\d)-') {
@@ -89,6 +96,7 @@ function Read-MenuKey([string]$Prompt, [string]$Valid, [string]$Default = '') {
             if ($nav) {
                 $r = @($rows | Where-Object { $_.Text -eq $nav }) | Select-Object -First 1
                 if (-not $r) { continue }
+                if ($k.Key -eq 'Escape') { $script:MenuHome = $true }
                 $c = $r.Key
             } else {
                 $c = if ($k.Key -eq 'Enter') { $Default } elseif ($k.Key -eq 'Spacebar' -and $cur -ge 0) { $rows[$cur].Key } else { "$($k.KeyChar)" }
@@ -100,6 +108,7 @@ function Read-MenuKey([string]$Prompt, [string]$Valid, [string]$Default = '') {
             $line = [Console]::ReadLine()
             if ($null -eq $line) { throw 'No keyboard input available' }
             $c = $line.Trim(); if (-not $c) { $c = $Default }
+            if ($c -ieq 'esc' -and $back) { $script:MenuHome = $true; $c = $back.Key }
         }
         if ($c.Length -eq 1 -and $Valid.Contains($c)) {
             Write-Host $c
@@ -140,43 +149,40 @@ function Write-Banner([string]$Title) {
 function Write-Option([string]$Key, [string]$Text) {
     $show = $Key
     if (-not $script:MenuTyped) { if ($Text -eq 'Back') { $show = '<' } elseif ($Text -eq 'More') { $show = '>' } }
+    # A screen with Back shows "Esc Main menu" on the row above "0 Exit"
+    if ($Key -eq '0' -and @($script:MenuRows | Where-Object { $_.Text -eq 'Back' }).Count) { Write-MenuRow 'Esc' 'Main menu' $false }
     try { if ($Key -ne '0') { [void]$script:MenuRows.Add([pscustomobject]@{ Key = $Key; Show = $show; Text = $Text; Top = [Console]::CursorTop }) } } catch {}
     Write-MenuRow $show $Text $false
 }
 function Write-MenuRow([string]$Key, [string]$Text, [bool]$On) {
     Write-Host '  ' -NoNewline
-    if ($On) { Write-Host " $Key " -BackgroundColor White -ForegroundColor Black -NoNewline }
-    else     { Write-Host " $Key " -BackgroundColor DarkGray -ForegroundColor White -NoNewline }
+    # The key block is 5 wide with the key centred, so Esc fits the same column
+    $block = $Key.PadLeft([int][math]::Floor((5 + $Key.Length) / 2)).PadRight(5)
+    if ($On) { Write-Host $block -BackgroundColor White -ForegroundColor Black -NoNewline }
+    else     { Write-Host $block -BackgroundColor DarkGray -ForegroundColor White -NoNewline }
     $label = $Text; $value = ''
     if ($Text -match '^(.*?\S)(\s+\[[^\]]*\])\s*$') { $label = $Matches[1]; $value = $Matches[2] }
-    Write-Host " $label" -ForegroundColor $(if ($Text -in 'Back', 'More', 'Exit') { 'DarkGray' } else { 'White' }) -NoNewline
+    Write-Host " $label" -ForegroundColor $(if ($Text -in 'Back', 'More', 'Main menu', 'Exit') { 'DarkGray' } else { 'White' }) -NoNewline
     Write-Host $value -ForegroundColor $(if ($value -match '^\s+\[on\b') { 'Green' } else { 'DarkGray' })
 }
-# End of a result screen: rule, then 1 = back to the menu (Enter too), 0 = exit. -Again '<Action>' puts the
-# action first: 1 = run it again (Enter too), 2 = menu, 0 = exit. -Typed for PowerShell ISE.
-function Read-Footer([switch]$Typed, [string]$Again) {
-    $labels = @(if ($Again) { $Again, 'Menu' } else { 'Menu' })
+# End of a result screen: rule, then < Back (Enter, Left arrow and 1 too: shows the menu again),
+# Esc Main menu and 0 Exit. Returns '0' for Exit, else '1'
+function Read-Footer {
     Write-Host ''
     Write-Host ('  ' + ('-' * 45)) -ForegroundColor DarkGray
-    Write-Host '  ' -NoNewline
-    for ($i = 0; $i -lt $labels.Count; $i++) {
-        if ($i -eq 0) { Write-Host ' 1 ' -BackgroundColor White -ForegroundColor Black -NoNewline }
-        else          { Write-Host " $($i + 1) " -BackgroundColor DarkGray -ForegroundColor White -NoNewline }
-        Write-Host " $($labels[$i])   " -ForegroundColor White -NoNewline
-    }
-    Write-Host ' 0 ' -BackgroundColor DarkGray -ForegroundColor White -NoNewline
-    Write-Host ' Exit' -ForegroundColor DarkGray
+    $script:MenuRows.Clear()
+    Write-Option '<' 'Back'
+    Write-Option '0' 'Exit'
     Write-Host ''
     # Keys pressed while the result was coming would skip it
     try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch {}
-    $max = $labels.Count
-    $valid = '012'.Substring(0, $max + 1)
-    if (-not $Typed) { return (Read-MenuKey "Choose 0-$max" $valid '1') }
-    while ($true) {
-        $a = "$(Read-Host "  Choose 0-$max [1]")".Trim()
-        if (-not $a) { $a = '1' }
-        if ($a.Length -eq 1 -and $valid.Contains($a)) { return $a }
-    }
+    if ((Read-MenuKey 'Choose 0' '0<1' '<') -eq '0') { return '0' }
+    return '1'
+}
+# 'Choose 0-4', or 'Choose 0-9, a-d' for a list of more than 9 rows
+function Get-MenuRange([int]$Count) {
+    if ($Count -le 9) { return "Choose 0-$Count" }
+    return "Choose 0-9, a-$($RowKeys[$Count - 1])"
 }
 # Critical y/N (delete, replace, uninstall): typed and confirmed with Enter; only y or yes is a yes
 function Read-Confirm([string]$Prompt) {
@@ -404,11 +410,11 @@ function Wait-AppClosed([string]$Screen, $a) {
         Say '  A change made while it runs is undone when it closes, or fails.' 'Gray'
         Write-Host ''
         Write-Option '1' 'Retry'
-        Write-Option '2' 'Back'
+        Write-Option '<' 'Back'
         Write-Option '0' 'Exit'
         Write-Host ''
-        $k = Read-MenuKey 'Choose 0-2' '012' '1'
-        if ($k -eq '2') { return 'back' }
+        $k = Read-MenuKey 'Choose 0-1' '01<' '1'
+        if ($k -eq '<') { return 'back' }
         if ($k -eq '0') { return 'quit' }
     }
 }
@@ -573,9 +579,11 @@ function Remove-Found($it) {
 # Remove: every add-in of the app found on this PC; a key removes that one, after asking. Returns 'quit' on Exit
 function Show-Remove($a, [string]$Head) {
     $screen = "$Head > Remove"
+    $per = 20; $page = 0
     while ($true) {
         $items = @(Get-Removable $a.App)
-        if ($items.Count -gt $RowKeys.Length - 1) { $items = @($items[0..($RowKeys.Length - 2)]) }
+        $pages = [math]::Max(1, [int][math]::Ceiling($items.Count / $per))
+        if ($page -ge $pages) { $page = $pages - 1 }
         Clear-Host
         Write-Banner $screen
         if (-not $items.Count) {
@@ -583,26 +591,32 @@ function Show-Remove($a, [string]$Head) {
             if ((Read-Footer) -eq '0') { return 'quit' }
             return
         }
-        Say "  $($a.App) add-ins on this PC. A key removes that one." 'Gray'
+        # A long list pages: More is the next page, Back the previous one
+        $shown = @($items | Select-Object -Skip ($page * $per) -First $per)
+        Say "  $($a.App) add-ins on this PC. A key removes that one.$(if ($pages -gt 1) { " Page $($page + 1) of $pages" })" 'Gray'
         Write-Host ''
-        $width = ($items | ForEach-Object { $_.Leaf.Length } | Measure-Object -Maximum).Maximum
-        $valid = '0'
-        for ($i = 0; $i -lt $items.Count; $i++) {
-            $note = $items[$i].Note
-            if (-not $items[$i].Path) { $note = (@($note, 'loads from another folder') | Where-Object { $_ }) -join ', ' }
-            $row = $items[$i].Leaf.PadRight($width)
+        $width = ($shown | ForEach-Object { $_.Leaf.Length } | Measure-Object -Maximum).Maximum
+        $valid = '0<'
+        for ($i = 0; $i -lt $shown.Count; $i++) {
+            $note = $shown[$i].Note
+            if (-not $shown[$i].Path) { $note = (@($note, 'loads from another folder') | Where-Object { $_ }) -join ', ' }
+            $row = $shown[$i].Leaf.PadRight($width)
             if ($note) { $row += "   [$note]" }
             Write-Option "$($RowKeys[$i])" $row.TrimEnd()
             $valid += "$($RowKeys[$i])"
         }
-        $backKey = "$($RowKeys[$items.Count])"
-        Write-Option $backKey 'Back'
+        if ($page -lt $pages - 1) { Write-Option '>' 'More'; $valid += '>' }
+        Write-Option '<' 'Back'
         Write-Option '0' 'Exit'
         Write-Host ''
-        $k = Read-MenuKey "Choose 0-$($items.Count)" "$valid$backKey" ''
+        $k = Read-MenuKey (Get-MenuRange $shown.Count) $valid ''
         if ($k -eq '0') { return 'quit' }
-        if ($k -eq $backKey) { return }
-        $it = $items[$RowKeys.IndexOf($k)]
+        if ($k -eq '>') { $page++; continue }
+        if ($k -eq '<') {
+            if ($page -gt 0 -and -not $script:MenuHome) { $page--; continue }
+            return
+        }
+        $it = $shown[$RowKeys.IndexOf($k)]
         $w = Wait-AppClosed $screen $a
         if ($w -eq 'quit') { return 'quit' }
         if ($w -eq 'back') { continue }
@@ -613,9 +627,7 @@ function Show-Remove($a, [string]$Head) {
         else { Say "  Loads from $($it.From). That file stays; $($a.App) just stops loading it." 'Gray' }
         Write-Host ''
         if (Read-Confirm "Remove $($it.Leaf)?") { [void](Remove-Found $it) } else { Say '  Nothing removed.' 'Gray' }
-        $next = Read-Footer -Again 'Remove'
-        if ($next -eq '0') { return 'quit' }
-        if ($next -eq '2') { return }
+        if ((Read-Footer) -eq '0') { return 'quit' }
     }
 }
 
@@ -634,18 +646,17 @@ function Show-Packs($a, [string]$Head) {
             $p = $packs[$i]
             $state = 'off'
             if (Test-Installed $p) { $v = Get-InstalledVersion $p; $state = if ($v) { "on $v" } else { 'on' } }
-            Write-Option "$($i + 1)" ("{0}   [{1}]" -f $p.Label.PadRight($width), $state)
-            $keys += "$($i + 1)"
+            Write-Option "$($RowKeys[$i])" ("{0}   [{1}]" -f $p.Label.PadRight($width), $state)
+            $keys += "$($RowKeys[$i])"
         }
-        $backKey = "$($packs.Count + 1)"
-        Write-Option $backKey 'Back'
+        Write-Option '<' 'Back'
         Write-Option '0' 'Exit'
         Write-Host ''
-        $k = Read-MenuKey "Choose 0-$backKey" ("0$keys$backKey") $last
+        $k = Read-MenuKey (Get-MenuRange $packs.Count) "0<$keys" $last
         if ($k -eq '0') { return 'quit' }
-        if ($k -eq $backKey) { return }
+        if ($k -eq '<') { return }
         $last = $k
-        $p = $packs[[int]$k - 1]
+        $p = $packs[$RowKeys.IndexOf($k)]
         $screen = "$Head > Packs > $($p.Label)"
         $w = Wait-AppClosed $screen $p
         if ($w -eq 'quit') { return 'quit' }
@@ -676,7 +687,6 @@ function Show-Addin($a, [bool]$Root) {
         $rows = @('install')
         if ($packs.Count) { $rows += 'packs' }
         $rows += 'remove'
-        if (-not $Root) { $rows += 'back' }
         $keys = '0'
         for ($i = 0; $i -lt $rows.Count; $i++) {
             $key = "$($i + 1)"; $keys += $key
@@ -687,15 +697,15 @@ function Show-Addin($a, [bool]$Root) {
                     Write-Option $key "$('Packs'.PadRight(7))   [$(if ($on.Count) { $on -join ', ' } else { 'none' })]"
                 }
                 'remove'  { Write-Option $key 'Remove' }
-                'back'    { Write-Option $key 'Back' }
             }
         }
+        if (-not $Root) { Write-Option '<' 'Back'; $keys += '<' }
         Write-Option '0' 'Exit'
         Write-Host ''
         $k = Read-MenuKey "Choose 0-$($rows.Count)" $keys $last
         if ($k -eq '0') { return 'quit' }
+        if ($k -eq '<') { return }
         $what = $rows[[int]$k - 1]
-        if ($what -eq 'back') { return }
         $last = $k
         if ($what -eq 'packs') {
             if ((Show-Packs $a $head) -eq 'quit') { return 'quit' }
@@ -713,7 +723,6 @@ function Show-Addin($a, [bool]$Root) {
         Write-Banner $screen
         [void](Install-Addin $a)
         if ((Read-Footer) -eq '0') { return 'quit' }
-        if (-not $Root) { return }
     }
 }
 
