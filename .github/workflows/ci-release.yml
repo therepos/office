@@ -1,5 +1,5 @@
-# On main: builds every add-in from source (no Office), seals it, packs the installer and publishes one
-# release with all of it, tagged v<major>.<minor>.<patch>. The patch number goes up by one each time.
+# On main: builds every add-in from source (no Office), seals it and publishes one release with one
+# download, officeUIsetup.zip (the installer, and the add-ins in its folder addins), tagged v<major>.<minor>.<patch>. The patch number goes up by one each time.
 # Only the newest 2 releases stay; tags are kept, so any old version can be rebuilt from its tag.
 # A manual run on another branch builds and keeps the files as a run artifact; nothing is released.
 name: Release
@@ -38,13 +38,14 @@ jobs:
       - name: Build and seal every add-in
         run: |
           pip install --quiet oletools
-          scripts/build.sh rel
+          scripts/build.sh pkg/addins
 
-      - name: Pack the installer
+      - name: Pack the installer and the add-ins into the one download
         shell: pwsh
         run: |
-          ./scripts/mksetup.ps1 -Out officeUIsetup.cmd
-          Compress-Archive -Path officeUIsetup.cmd -DestinationPath rel/officeUIsetup.zip -Force
+          ./scripts/mksetup.ps1 -Out pkg/officeUIsetup.cmd
+          New-Item -ItemType Directory -Force rel | Out-Null
+          Compress-Archive -Path pkg/* -DestinationPath rel/officeUIsetup.zip -Force
 
       - uses: actions/upload-artifact@v4
         with:
@@ -65,7 +66,7 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          body: Download `officeUIsetup.zip`, unzip it and double-click `officeUIsetup.cmd`. It downloads the other files itself.
+          body: Download `officeUIsetup.zip`, unzip it and double-click `officeUIsetup.cmd`.
           generate_release_notes: true
           files: rel/*
 

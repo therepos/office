@@ -1,0 +1,33 @@
+# TEMPORARY: tests the installer with a stand-in release. Removed after the test.
+name: Temp installer test
+on:
+  push:
+    branches: [ 'claude/**' ]
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          New-Item -ItemType Directory pkg\addins | Out-Null
+          foreach ($f in 'excelUI.xlam','excelUI-EY.xlam','wordUI.dotm','deckUI.ppam') { Invoke-WebRequest "https://github.com/therepos/office/releases/download/v0.1.1/$f" -OutFile pkg\addins\$f -UseBasicParsing }
+          .\scripts\mksetup.ps1 -Out pkg\officeUIsetup.cmd
+          pwsh -NoProfile -c "Compress-Archive -Path pkg/* -DestinationPath officeUIsetup.zip"
+          $zip = 'file:///' + ((Resolve-Path officeUIsetup.zip).Path -replace '\\', '/')
+          $s = Get-Content scripts\setup.ps1 -Raw
+          $fake = "function Get-Release { return [pscustomobject]@{ tag_name = 'v0.1.2'; assets = @([pscustomobject]@{ name = 'officeUIsetup.zip'; browser_download_url = '$zip' }) } }`r`nfunction Read-Confirm(`$p) { Write-Host `"  `$p [y/N]: y`"; return `$true }`r`n"
+          $i = $s.IndexOf('if ($Product) {'); Set-Content scripts\setup.ps1 ($s.Substring(0, $i) + $fake + $s.Substring($i)) -Encoding ascii
+          .\scripts\mksetup.ps1 -Out test.cmd
+          $dir = "$env:APPDATA\Microsoft\AddIns"; New-Item -ItemType Directory -Force $dir | Out-Null
+          Set-Content "$dir\excelEY.xlam" x; Set-Content "$dir\Other Tool.xlam" x
+          Set-Content k1.txt '4', '', '1', 'esc', '5', '1', '1', '2', '5', '', '', '0' -Encoding ascii
+      - shell: cmd
+        run: type k1.txt | test.cmd
+      - shell: powershell
+        run: |
+          Get-ChildItem "$env:APPDATA\Microsoft\AddIns", "$env:APPDATA\Microsoft\Word\STARTUP" | ForEach-Object { "LEFT $($_.Name)" }
+          Get-ItemProperty 'HKCU:\Software\Microsoft\Office\16.0\Excel\Options' | Format-List OPEN*
+          "DOWNLOAD LEFT: $(Test-Path "$env:LOCALAPPDATA\uisetup\download")"

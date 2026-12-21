@@ -40,7 +40,7 @@ office
 - **vbabuild.py** - builds the add-in from the modules, the ribbon and the shell. No Office needed.
 - **vbaseal.py** - seals the built add-in so the VBA editor cannot open its code.
 - **setup.ps1** - the installer.
-- **setup.cmd**, **mksetup.ps1** - pack the installer into the `officeUIsetup.cmd` of each release.
+- **setup.cmd**, **mksetup.ps1** - make the `officeUIsetup.cmd` of each release. Its zip has the add-ins too.
 - **compile-check.ps1** - compiles every module in the real Office apps. See Compile check below.
 
 ## Installer
@@ -50,9 +50,9 @@ officeUIsetup.cmd
 ├── excelUI, wordUI, deckUI
 │   ├── Install
 │   ├── Update
-│   ├── Packs
-│   └── Remove
-└── Install all
+│   └── Packs
+├── Install all
+└── Remove
 ```
 
 - **`officeUIsetup.cmd`** - double-click to run. No admin needed. Close the Office app first.
@@ -62,8 +62,8 @@ officeUIsetup.cmd
 - **Packs** - excelUI only. A key switches a pack on or off. A pack that is on adds its own group at
    the right end of the ExcelUI tab.
 - **Install all** - all three at once. `Update all` once they are installed.
-- **Remove** - lists every add-in found for that Office app, also ones from elsewhere. A key removes
-   that one, after asking.
+- **Remove** - lists every add-in found for Excel, Word and PowerPoint, also ones from elsewhere. A key
+   marks one or more, Enter removes the marked ones, after asking.
 - The keys are the same on every screen: `<` back. `>` more. `Esc` main menu. `0` exits.
 
 ## Changes

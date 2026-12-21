@@ -2,11 +2,12 @@
 # =============================================================================
 # Usage:
 #   officeUIsetup.cmd  double-click (from the release zip): this script
-#   1-3 = an add-in  opens its menu: Install (or Update), Packs, Remove
+#   1-3 = an add-in  opens its menu: Install (or Update), Packs
 #   4 = Install all  or Update all when every add-in is installed; updates the packs that are on too
 #       Packs        excelUI only: optional feature sets (EY, ...), a key switches one on or off
-#       Remove       lists every add-in of that Office app found on this PC (these, old ones, others);
-#                    a key removes that one cleanly (file and load-at-start entries), after asking
+#   5 = Remove       lists every add-in of Excel, Word and PowerPoint found on this PC (these, old ones,
+#                    others): a key marks one, Enter removes the marked ones cleanly (file and
+#                    load-at-start entries), after asking
 #   <  = Back       Left arrow too; after a result it shows the menu again
 #   >  = More       Right arrow too: the next page of a long list
 #   Esc             the main menu
@@ -14,7 +15,7 @@
 #   -Product <name|all> -Action install|remove   no menu
 #
 # Note:
-#   No admin. Downloads the add-ins from the latest GitHub release (one release has them all). Excel and PowerPoint add-ins go to the
+#   No admin. The add-ins come from officeUIsetup.zip of the latest GitHub release (folder addins). Excel and PowerPoint add-ins go to the
 #   AddIns folder and are set to load at start (Excel: Options OPEN value; PowerPoint: its AddIns key);
 #   wordUI goes to Word's STARTUP folder. The Office app must be closed.
 #   A pack is a small add-in of its own (excelUI-<pack>.xlam) that adds a group to the ExcelUI tab.
@@ -25,8 +26,9 @@
 # =============================================================================
 param([string]$Product = '', [string]$Action = '')
 
-$Version   = '2026.12.22.5'
+$Version   = '2026.12.22.6'
 $Repo      = 'therepos/office'
+$Package   = 'officeUIsetup.zip'
 $Title     = 'OFFICEUI SETUP'
 $ToolDir   = Join-Path $env:LOCALAPPDATA 'uisetup'
 $StateFile = Join-Path $ToolDir 'installed.json'
@@ -78,6 +80,7 @@ function Read-MenuKey([string]$Prompt, [string]$Valid, [string]$Default = '') {
         $Prompt = "Choose $from$(if ($d.Count) { "-$($d[-1])" })$(if ($l.Count) { ", a-$($l[-1])" })"
     }
     $shown = $Default; foreach ($r in $rows) { if ($r.Key -eq $Default) { $shown = $r.Show } }
+    $script:MenuEnter = $false   # true when Enter picked the row (a checklist finishes on Enter)
     $cur = -1
     for ($i = 0; $i -lt $rows.Count; $i++) { if ($rows[$i].Key -eq $Default) { $cur = $i } }
     # The rows can be redrawn only while none has scrolled: the cursor is above the last line
@@ -108,6 +111,7 @@ function Read-MenuKey([string]$Prompt, [string]$Valid, [string]$Default = '') {
                 if ($k.Key -eq 'Escape') { $script:MenuHome = $true }
                 $c = $r.Key
             } else {
+                $script:MenuEnter = ($k.Key -eq 'Enter')
                 $c = if ($k.Key -eq 'Enter') { $Default } elseif ($k.Key -eq 'Spacebar' -and $cur -ge 0) { $rows[$cur].Key } else { "$($k.KeyChar)" }
                 # The hidden key of Back or More does nothing; only the arrows, Esc, Enter or Space pick them
                 if ($k.Key -notin 'Enter', 'Spacebar' -and $navKeys -contains $c.ToLower()) { continue }
@@ -116,7 +120,7 @@ function Read-MenuKey([string]$Prompt, [string]$Valid, [string]$Default = '') {
             # No keyboard (input redirected): fall back to a typed line
             $line = [Console]::ReadLine()
             if ($null -eq $line) { throw 'No keyboard input available' }
-            $c = $line.Trim(); if (-not $c) { $c = $Default }
+            $c = $line.Trim(); $script:MenuEnter = (-not $c); if (-not $c) { $c = $Default }
             if ($c -ieq 'esc' -and $back) { $script:MenuHome = $true; $c = $back.Key }
         }
         if ($c.Length -eq 1 -and $Valid.Contains($c)) {
@@ -176,7 +180,7 @@ function Write-MenuRow([string]$Key, [string]$Text, [bool]$On) {
     $label = $Text; $value = ''
     if ($Text -match '^(.*?\S)(\s+\[[^\]]*\])\s*$') { $label = $Matches[1]; $value = $Matches[2] }
     Write-Host " $label" -ForegroundColor $(if ($Text -in 'Back', 'More', 'Main menu', 'Exit') { 'DarkGray' } else { 'White' }) -NoNewline
-    Write-Host $value -ForegroundColor $(if ($value -match '^\s+\[on\b') { 'Green' } else { 'DarkGray' })
+    Write-Host $value -ForegroundColor $(if ($value -match '^\s+\[on\b') { 'Green' } elseif ($value -match '^\s+\[remove\]') { 'Red' } else { 'DarkGray' })
 }
 # End of a result screen: rule, then < Back (Enter, Left arrow and 1 too: shows the menu again),
 # Esc Main menu and 0 Exit. Returns '0' for Exit, else '1'
@@ -253,18 +257,36 @@ function Get-Release {
     $script:Release = $best
     return $best
 }
-# The add-in in that release (Version, Url)
-function Get-Latest($a) {
+# The release's version and its one download, which holds this installer and every add-in (folder addins)
+function Get-Latest {
     $r = Get-Release
     if (-not $r) { return $null }
     foreach ($as in $r.assets) {
-        if ($as.name -eq $a.File) { return [pscustomobject]@{ Version = "$($r.tag_name)"; Url = "$($as.browser_download_url)" } }
+        if ($as.name -eq $Package) { return [pscustomobject]@{ Version = "$($r.tag_name)"; Url = "$($as.browser_download_url)" } }
     }
     return $null
 }
+# Downloads and unpacks it, once per run; returns the folder with the add-ins, throws when that fails
+$script:AddinDir = ''
+function Get-AddinDir($Latest) {
+    if ($script:AddinDir) { return $script:AddinDir }
+    $zip = Join-Path $ToolDir 'download.zip'
+    $dir = Join-Path $ToolDir 'download'
+    New-Item -ItemType Directory -Path $ToolDir -Force -ErrorAction Stop | Out-Null
+    if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction Stop }
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $Latest.Url -OutFile $zip -UseBasicParsing -ErrorAction Stop
+    try { Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force -ErrorAction Stop }
+    finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+    $script:AddinDir = Join-Path $dir 'addins'
+    return $script:AddinDir
+}
+function Clear-Download {
+    Remove-Item -LiteralPath (Join-Path $ToolDir 'download') -Recurse -Force -ErrorAction SilentlyContinue
+}
 function Get-StatusText($a) {
     if (-not (Test-Installed $a)) { return 'not installed' }
-    $latest = Get-Latest $a
+    $latest = Get-Latest
     $have = Get-InstalledVersion $a
     $t = "installed $have".Trim()
     if ($latest -and $have -ne $latest.Version) { $t += ', update available' }
@@ -426,28 +448,22 @@ function Wait-AppClosed([string]$Screen, $a) {
 function Install-Addin($a) {
     if (Test-AppRunning $a) { Fail "Close $($a.App) first."; return $false }
     Ok "$($a.App) is closed"
-    $latest = Get-Latest $a
-    if (-not $latest) { Fail "Cannot reach GitHub, or no release has $($a.File)."; return $false }
-    $url = $latest.Url
+    $latest = Get-Latest
+    if (-not $latest) { Fail "Cannot reach GitHub, or the release has no $Package."; return $false }
     $ver = $latest.Version
     $dir = Get-DestDir $a
     $dest = Get-Dest $a
-    $tmp = Join-Path $ToolDir ($a.File + '.download')
     try {
-        New-Item -ItemType Directory -Path $ToolDir -Force -ErrorAction Stop | Out-Null
-        $ProgressPreference = 'SilentlyContinue'
-        Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing -ErrorAction Stop
-        $head = [IO.File]::ReadAllBytes($tmp)
-        if ($head.Length -lt 1000 -or $head[0] -ne 0x50 -or $head[1] -ne 0x4B) { throw 'the file is not an Office add-in' }
+        $src = Join-Path (Get-AddinDir $latest) $a.File
+        if (-not (Test-Path -LiteralPath $src)) { throw "$($a.File) is not in the release" }
         Ok "Downloaded $($a.File)  $ver"
     } catch {
-        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
         Fail "Download: $($_.Exception.Message)"
         return $false
     }
     try {
         New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop | Out-Null
-        Move-Item -LiteralPath $tmp -Destination $dest -Force -ErrorAction Stop
+        Copy-Item -LiteralPath $src -Destination $dest -Force -ErrorAction Stop
         Unblock-File -LiteralPath $dest -ErrorAction SilentlyContinue
         Ok "Copied to $dir"
         # A pack loads after its add-in: Excel puts the group of the last one loaded at the right end of the tab
@@ -457,7 +473,6 @@ function Install-Addin($a) {
         Add-TrustedLocation $a
         Ok "Set to load when $($a.App) starts"
     } catch {
-        Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
         Fail "$($_.Exception.Message)"
         return $false
     }
@@ -513,11 +528,11 @@ function Remove-Addin($a) {
     }
 }
 
-# What an add-in file found on this PC is: one of these add-ins, an old one a pack replaced, or '' (someone else's)
+# What an add-in file found on this PC is: a pack, an old one a pack replaced, or '' (the rest)
 function Get-Note([string]$Leaf, [string]$App) {
     foreach ($x in $Addins) {
         if ($x.App -ne $App) { continue }
-        if ($x.File -ieq $Leaf) { if ($x.Parent) { return "$($x.Label) pack" } else { return 'this add-in' } }
+        if ($x.File -ieq $Leaf) { if ($x.Parent) { return "$($x.Label) pack" } else { return '' } }
         if ($x.Replaces -and $x.Replaces -ieq $Leaf) { return "old, now the $($x.Label) pack" }
     }
     return ''
@@ -581,57 +596,74 @@ function Remove-Found($it) {
 # =====================================================================
 #  MENUS
 # =====================================================================
-# Remove: every add-in of the app found on this PC; a key removes that one, after asking. Returns 'quit' on Exit
-function Show-Remove($a, [string]$Head) {
-    $screen = "$Head > Remove"
-    $per = 20; $page = 0
+# Remove: a checklist of every add-in of Excel, Word and PowerPoint found on this PC. A key or Space marks one,
+# Enter (or Done) removes the marked ones, after asking. Returns 'quit' on Exit
+function Show-Remove([string]$Screen) {
+    $per = 20; $page = 0; $last = '1'
+    $marked = @{}
+    $tops = @(Get-Tops)
     while ($true) {
-        $items = @(Get-Removable $a.App)
+        $items = @(foreach ($a in $tops) { Get-Removable $a.App })
         $pages = [math]::Max(1, [int][math]::Ceiling($items.Count / $per))
         if ($page -ge $pages) { $page = $pages - 1 }
         Clear-Host
-        Write-Banner $screen
+        Write-Banner $Screen
         if (-not $items.Count) {
-            Info "No $($a.App) add-ins found on this PC"
+            Info 'No add-ins found on this PC'
             if ((Read-Footer) -eq '0') { return 'quit' }
             return
         }
         # A long list pages: More is the next page, Back the previous one
         $shown = @($items | Select-Object -Skip ($page * $per) -First $per)
-        Info "$($a.App) add-ins on this PC. A key removes one.$(if ($pages -gt 1) { " Page $($page + 1) of $pages" })"
+        Info "A key marks an add-in. Enter removes the marked ones.$(if ($pages -gt 1) { " Page $($page + 1) of $pages" })"
         Write-Host ''
-        $width = ($shown | ForEach-Object { $_.Leaf.Length } | Measure-Object -Maximum).Maximum
+        $notes = @($shown | ForEach-Object { (@($_.App, $_.Note, $(if (-not $_.Path) { 'other folder' })) | Where-Object { $_ }) -join ', ' })
+        $w1 = ($shown | ForEach-Object { $_.Leaf.Length } | Measure-Object -Maximum).Maximum
+        $w2 = ($notes | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum
         $valid = '0<'
         for ($i = 0; $i -lt $shown.Count; $i++) {
-            $note = $shown[$i].Note
-            if (-not $shown[$i].Path) { $note = (@($note, 'loads from another folder') | Where-Object { $_ }) -join ', ' }
-            $row = $shown[$i].Leaf.PadRight($width)
-            if ($note) { $row += "   [$note]" }
-            Write-Option "$($RowKeys[$i])" $row.TrimEnd()
+            $state = if ($marked["$($shown[$i].App)|$($shown[$i].Leaf)"]) { 'remove' } else { 'keep' }
+            Write-Option "$($RowKeys[$i])" "$($shown[$i].Leaf.PadRight($w1))   $($notes[$i].PadRight($w2))    [$state]"
             $valid += "$($RowKeys[$i])"
         }
+        $done = "$($RowKeys[$shown.Count])"
+        Write-Option $done 'Done'
+        $valid += $done
         if ($page -lt $pages - 1) { Write-Option '>' 'More'; $valid += '>' }
         Write-Option '<' 'Back'
         Write-Option '0' 'Exit'
         Write-Host ''
-        $k = Read-MenuKey (Get-MenuRange $shown.Count) $valid ''
+        $k = Read-MenuKey (Get-MenuRange ($shown.Count + 1)) $valid $last
         if ($k -eq '0') { return 'quit' }
-        if ($k -eq '>') { $page++; continue }
+        if ($k -eq '>') { $page++; $last = '1'; continue }
         if ($k -eq '<') {
-            if ($page -gt 0 -and -not $script:MenuHome) { $page--; continue }
+            if ($page -gt 0 -and -not $script:MenuHome) { $page--; $last = '1'; continue }
             return
         }
-        $it = $shown[$RowKeys.IndexOf($k)]
-        $w = Wait-AppClosed $screen $a
+        $picked = @($items | Where-Object { $marked["$($_.App)|$($_.Leaf)"] })
+        if ($k -ne $done -and -not ($script:MenuEnter -and $picked.Count)) {
+            $it = $shown[$RowKeys.IndexOf($k)]
+            $id = "$($it.App)|$($it.Leaf)"
+            $marked[$id] = -not $marked[$id]
+            $last = $k
+            continue
+        }
+        if (-not $picked.Count) { continue }
+        $w = 'ok'
+        foreach ($a in $tops) {
+            if ($w -eq 'ok' -and @($picked | Where-Object { $_.App -eq $a.App }).Count) { $w = Wait-AppClosed $Screen $a }
+        }
         if ($w -eq 'quit') { return 'quit' }
         if ($w -eq 'back') { continue }
         Clear-Host
-        Write-Banner $screen
-        if ($it.Note) { Info "$($it.Leaf): $($it.Note)" }
-        if ($it.Path) { Info "In $(Split-Path -Parent $it.Path)" }
-        else { Info "In $($it.From). The file stays; $($a.App) stops loading it" }
+        Write-Banner $Screen
+        foreach ($it in $picked) {
+            if ($it.Path) { Info $it.Leaf } else { Info "$($it.Leaf): $($it.App) stops loading it, the file stays in $($it.From)" }
+        }
         Write-Host ''
-        if (Read-Confirm "Remove $($it.Leaf)?") { [void](Remove-Found $it) } else { Info 'Nothing removed' }
+        $what = if ($picked.Count -eq 1) { 'this add-in' } else { "these $($picked.Count) add-ins" }
+        if (Read-Confirm "Remove $($what)?") { foreach ($it in $picked) { [void](Remove-Found $it) } } else { Info 'Nothing removed' }
+        $marked = @{}; $last = '1'
         if ((Read-Footer) -eq '0') { return 'quit' }
     }
 }
@@ -651,7 +683,7 @@ function Show-Packs($a, [string]$Head) {
             $p = $packs[$i]
             $state = 'off'
             if (Test-Installed $p) { $v = Get-InstalledVersion $p; $state = if ($v) { "on $v" } else { 'on' } }
-            Write-Option "$($RowKeys[$i])" ("{0}   [{1}]" -f $p.Label.PadRight($width), $state)
+            Write-Option "$($RowKeys[$i])" ("{0}      [{1}]" -f $p.Label.PadRight($width), $state)
             $keys += "$($RowKeys[$i])"
         }
         Write-Option '<' 'Back'
@@ -700,7 +732,7 @@ function Show-Addin($a) {
     $packs = @(Get-Packs $a)
     while ($true) {
         $installed = Test-Installed $a
-        $latest = Get-Latest $a
+        $latest = Get-Latest
         $verb = if ($installed) { 'Update' } else { 'Install' }
         Clear-Host
         Write-Banner $head
@@ -709,17 +741,15 @@ function Show-Addin($a) {
         # Rows in order; the key is the row number
         $rows = @('install')
         if ($packs.Count) { $rows += 'packs' }
-        $rows += 'remove'
         $keys = '0'
         for ($i = 0; $i -lt $rows.Count; $i++) {
             $key = "$($i + 1)"; $keys += $key
             switch ($rows[$i]) {
-                'install' { Write-Option $key ("$($verb.PadRight(7))$(if ($latest) { "   [$($latest.Version)]" })").TrimEnd() }
+                'install' { Write-Option $key ("$($verb.PadRight(7))$(if ($latest) { "      [$($latest.Version)]" })").TrimEnd() }
                 'packs'   {
                     $on = @($packs | Where-Object { Test-Installed $_ } | ForEach-Object { $_.Label })
-                    Write-Option $key "$('Packs'.PadRight(7))   [$(if ($on.Count) { $on -join ', ' } else { 'none' })]"
+                    Write-Option $key "$('Packs'.PadRight(7))      [$(if ($on.Count) { $on -join ', ' } else { 'none' })]"
                 }
-                'remove'  { Write-Option $key 'Remove' }
             }
         }
         Write-Option '<' 'Back'; $keys += '<'
@@ -732,10 +762,6 @@ function Show-Addin($a) {
         $last = $k
         if ($what -eq 'packs') {
             if ((Show-Packs $a $head) -eq 'quit') { return 'quit' }
-            continue
-        }
-        if ($what -eq 'remove') {
-            if ((Show-Remove $a $head) -eq 'quit') { return 'quit' }
             continue
         }
         $screen = "$head > $verb"
@@ -767,18 +793,21 @@ if ($Product) {
         Write-Host ''
         $tops = @(Get-Tops)
         $verb = if (@($tops | Where-Object { -not (Test-Installed $_) }).Count) { 'Install all' } else { 'Update all' }
-        $width = (@($tops | ForEach-Object { $_.Name.Length }) | Measure-Object -Maximum).Maximum
-        $all = "$($tops.Count + 1)"
+        # One column of states, clear of the longest label
+        $width = (@($tops | ForEach-Object { $_.Name.Length }) + $verb.Length | Measure-Object -Maximum).Maximum
+        $all = "$($tops.Count + 1)"; $rem = "$($tops.Count + 2)"
         for ($i = 0; $i -lt $tops.Count; $i++) {
-            Write-Option "$($i + 1)" ("{0}   [{1}]" -f $tops[$i].Name.PadRight($width), (Get-StatusText $tops[$i]))
+            Write-Option "$($i + 1)" ("{0}      [{1}]" -f $tops[$i].Name.PadRight($width), (Get-StatusText $tops[$i]))
         }
         Write-Option $all $verb
+        Write-Option $rem 'Remove'
         Write-Option '0' 'Exit'
         Write-Host ''
-        $choice = Read-MenuKey "Choose 0-$all" '0123456789'.Substring(0, [int]$all + 1) $last
+        $choice = Read-MenuKey "Choose 0-$rem" '0123456789'.Substring(0, [int]$rem + 1) $last
         if ($choice -eq '0') { break }
         $last = $choice
-        $result = if ($choice -eq $all) { Install-All "$Title > $verb" } else { Show-Addin $tops[[int]$choice - 1] }
+        $result = if ($choice -eq $all) { Install-All "$Title > $verb" } elseif ($choice -eq $rem) { Show-Remove "$Title > Remove" } else { Show-Addin $tops[[int]$choice - 1] }
         if (@($result) -contains 'quit') { break }
     }
 }
+Clear-Download
