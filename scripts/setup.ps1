@@ -4,7 +4,8 @@
 #   <name>setup.cmd  double-click (from the release zip): this script for one add-in
 #   1 = Install      or Update when it is installed
 #   2 = Packs        excelUI only: optional feature sets (EY, ...), a key switches one on or off
-#   3 = Remove       the add-in and its packs
+#   3 = Remove       lists every add-in of that Office app found on this PC (these, old ones, others);
+#                    a key removes that one cleanly (file and load-at-start entries), after asking
 #   0 = Exit
 #   -Product <name>  that add-in's menu; with -Action install|remove no menu at all
 #   no parameters    a menu of all add-ins
@@ -21,12 +22,14 @@
 # =============================================================================
 param([string]$Product = '', [string]$Action = '')
 
-$Version   = '2026.12.22'
+$Version   = '2026.12.22.2'
 $Repo      = 'therepos/office'
 $Title     = 'OFFICE ADD-INS'
 $ToolDir   = Join-Path $env:LOCALAPPDATA 'uisetup'
 $StateFile = Join-Path $ToolDir 'installed.json'
 $OfficeVersions = @('16.0', '15.0', '14.0')
+$RowKeys   = '123456789abcdefghijklmnopqrstuvwxyz'   # row keys of a list: 1-9, then a, b, c ...
+$AddinExts = @{ Excel = @('.xlam', '.xla'); Word = @('.dotm', '.dot'); PowerPoint = @('.ppam', '.ppa') }
 $Addins = @(
     [pscustomobject]@{ Name = 'excelUI'; Label = 'excelUI'; File = 'excelUI.xlam'; App = 'Excel'; Process = 'EXCEL'
                        TagPrefix = 'excelUI-v'; Parent = ''; Where = 'the ExcelUI tab is on the ribbon' }
@@ -491,8 +494,7 @@ function Remove-Addin($a) {
         Remove-TrustedLocation $a
         Set-InstalledVersion $a ''
         if (Test-Installed $a) { throw "could not delete $dest" }
-        if ($had) { Say "  [ OK ] $($a.Label) removed" 'Green' }
-        foreach ($p in @(Get-Packs $a)) { if (Test-Legacy $p) { [void](Remove-Legacy $p) } }
+        if ($had) { Say "  [ OK ] $($a.File) removed" 'Green' } else { Say "  $($a.File) is not installed." 'Yellow' }
         return $true
     } catch {
         Say "  [FAIL] $($_.Exception.Message)" 'Red'
@@ -500,9 +502,123 @@ function Remove-Addin($a) {
     }
 }
 
+# What an add-in file found on this PC is: one of these add-ins, an old one a pack replaced, or '' (someone else's)
+function Get-Note([string]$Leaf, [string]$App) {
+    foreach ($x in $Addins) {
+        if ($x.App -ne $App) { continue }
+        if ($x.File -ieq $Leaf) { if ($x.Parent) { return "$($x.Label) pack" } else { return 'this add-in' } }
+        if ($x.Replaces -and $x.Replaces -ieq $Leaf) { return "old, now the $($x.Label) pack" }
+    }
+    return ''
+}
+# Add-ins of the app that this user can remove: the files in its add-in folder (Path set), and the entries that
+# load an add-in at start from another folder (Path '', From = that folder)
+function Get-Removable([string]$App) {
+    $exts = $AddinExts[$App]
+    $dir = Get-DestDir ([pscustomobject]@{ App = $App })
+    $items = @()
+    $seen = @{}
+    if (Test-Path -LiteralPath $dir) {
+        foreach ($f in @(Get-ChildItem -LiteralPath $dir -File -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            if ($exts -notcontains $f.Extension.ToLower()) { continue }
+            $seen[$f.Name.ToLower()] = $true
+            $items += [pscustomobject]@{ Leaf = $f.Name; Path = $f.FullName; From = ''; App = $App; Note = (Get-Note $f.Name $App) }
+        }
+    }
+    $loaded = @()
+    if ($App -eq 'Excel') {
+        foreach ($k in @(Get-ExcelOptionKeys)) { foreach ($o in @(Get-OpenValues $k)) { $loaded += $o.Data } }
+    } elseif ($App -eq 'PowerPoint') {
+        foreach ($root in @(Get-PptKeys)) {
+            if (-not (Test-Path -Path $root)) { continue }
+            foreach ($sub in @(Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+                $p = Get-ItemProperty -Path $sub.PSPath -ErrorAction SilentlyContinue
+                if ($p.Path) { $loaded += "$($p.Path)" }
+            }
+        }
+    }
+    foreach ($data in $loaded) {
+        $leaf = Get-FileLeaf $data
+        if (-not $leaf -or $seen.ContainsKey($leaf.ToLower())) { continue }
+        $ext = ''
+        try { $ext = [IO.Path]::GetExtension($leaf).ToLower() } catch {}
+        if ($exts -notcontains $ext) { continue }
+        $seen[$leaf.ToLower()] = $true
+        $from = ''
+        try { $from = [IO.Path]::GetDirectoryName((($data.Trim() -replace '^(/[A-Za-z]+\s*)+', '').Trim().Trim('"'))) } catch {}
+        $items += [pscustomobject]@{ Leaf = $leaf; Path = ''; From = "$from"; App = $App; Note = (Get-Note $leaf $App) }
+    }
+    return $items
+}
+# Removes one found add-in cleanly: its file in the add-in folder and every entry that loads it at start.
+# A file kept in another folder is left there; only its entry goes
+function Remove-Found($it) {
+    $own = $Addins | Where-Object { $_.App -eq $it.App -and $_.File -ieq $it.Leaf } | Select-Object -First 1
+    if ($own) { return (Remove-Addin $own) }
+    try {
+        if ($it.Path) { Remove-Item -LiteralPath $it.Path -Force -ErrorAction Stop }
+        if ($it.App -eq 'Excel') { Unregister-Excel $it.Leaf }
+        elseif ($it.App -eq 'PowerPoint') { Unregister-Ppt $it.Leaf }
+        Say "  [ OK ] $($it.Leaf) removed" 'Green'
+        return $true
+    } catch {
+        Say "  [FAIL] $($it.Leaf): $($_.Exception.Message)" 'Red'
+        return $false
+    }
+}
+
 # =====================================================================
 #  MENUS
 # =====================================================================
+# Remove: every add-in of the app found on this PC; a key removes that one, after asking. Returns 'quit' on Exit
+function Show-Remove($a, [string]$Head) {
+    $screen = "$Head > Remove"
+    while ($true) {
+        $items = @(Get-Removable $a.App)
+        if ($items.Count -gt $RowKeys.Length - 1) { $items = @($items[0..($RowKeys.Length - 2)]) }
+        Clear-Host
+        Write-Banner $screen
+        if (-not $items.Count) {
+            Say "  No $($a.App) add-ins found on this PC." 'Yellow'
+            if ((Read-Footer) -eq '0') { return 'quit' }
+            return
+        }
+        Say "  $($a.App) add-ins on this PC. A key removes that one." 'Gray'
+        Write-Host ''
+        $width = ($items | ForEach-Object { $_.Leaf.Length } | Measure-Object -Maximum).Maximum
+        $valid = '0'
+        for ($i = 0; $i -lt $items.Count; $i++) {
+            $note = $items[$i].Note
+            if (-not $items[$i].Path) { $note = (@($note, 'loads from another folder') | Where-Object { $_ }) -join ', ' }
+            $row = $items[$i].Leaf.PadRight($width)
+            if ($note) { $row += "   [$note]" }
+            Write-Option "$($RowKeys[$i])" $row.TrimEnd()
+            $valid += "$($RowKeys[$i])"
+        }
+        $backKey = "$($RowKeys[$items.Count])"
+        Write-Option $backKey 'Back'
+        Write-Option '0' 'Exit'
+        Write-Host ''
+        $k = Read-MenuKey "Choose 0-$($items.Count)" "$valid$backKey" ''
+        if ($k -eq '0') { return 'quit' }
+        if ($k -eq $backKey) { return }
+        $it = $items[$RowKeys.IndexOf($k)]
+        $w = Wait-AppClosed $screen $a
+        if ($w -eq 'quit') { return 'quit' }
+        if ($w -eq 'back') { continue }
+        Clear-Host
+        Write-Banner $screen
+        Say "  $($it.Leaf)$(if ($it.Note) { "  ($($it.Note))" })" 'White'
+        if ($it.Path) { Say "  $($it.Path)" 'Gray' }
+        else { Say "  Loads from $($it.From). That file stays; $($a.App) just stops loading it." 'Gray' }
+        Write-Host ''
+        if (Read-Confirm "Remove $($it.Leaf)?") { [void](Remove-Found $it) } else { Say '  Nothing removed.' 'Gray' }
+        $next = Read-Footer -Again 'Remove'
+        if ($next -eq '0') { return 'quit' }
+        if ($next -eq '2') { return }
+    }
+}
+
 # Packs of an add-in: a key switches that pack on (installs it) or off (removes it). Returns 'quit' on Exit
 function Show-Packs($a, [string]$Head) {
     $packs = @(Get-Packs $a)
@@ -585,36 +701,17 @@ function Show-Addin($a, [bool]$Root) {
             if ((Show-Packs $a $head) -eq 'quit') { return 'quit' }
             continue
         }
-        if ($what -eq 'install') {
-            $screen = "$head > $verb"
-            $w = Wait-AppClosed $screen $a
-            if ($w -eq 'quit') { return 'quit' }
-            if ($w -eq 'back') { continue }
-            Clear-Host
-            Write-Banner $screen
-            [void](Install-Addin $a)
-        } else {
-            $screen = "$head > Remove"
-            $there = @(@($a) + $packs | Where-Object { Test-Installed $_ })
-            $legacy = @($packs | Where-Object { Test-Legacy $_ })
-            # An old add-in with nothing else installed: removing the add-in itself clears it
-            if ($legacy.Count -and -not ($there | Where-Object { $_.Name -eq $a.Name })) { $there = @($a) + $there }
-            Clear-Host
-            Write-Banner $screen
-            if (-not $there.Count) { Say "  $($a.Name) is not installed." 'Yellow' }
-            else {
-                $w = Wait-AppClosed $screen $a
-                if ($w -eq 'quit') { return 'quit' }
-                if ($w -eq 'back') { continue }
-                Clear-Host
-                Write-Banner $screen
-                foreach ($x in $there) { if (Test-Installed $x) { Say "  $(Get-Dest $x)" 'Gray' } }
-                foreach ($x in $legacy) { Say "  $($x.Replaces) (old add-in)" 'Gray' }
-                Write-Host ''
-                $ask = if ($there.Count -gt 1 -or $legacy.Count) { "Remove $($a.Name) and its packs?" } else { "Remove $($there[0].Name)?" }
-                if (Read-Confirm $ask) { foreach ($x in $there) { [void](Remove-Addin $x) } } else { Say '  Nothing removed.' 'Gray' }
-            }
+        if ($what -eq 'remove') {
+            if ((Show-Remove $a $head) -eq 'quit') { return 'quit' }
+            continue
         }
+        $screen = "$head > $verb"
+        $w = Wait-AppClosed $screen $a
+        if ($w -eq 'quit') { return 'quit' }
+        if ($w -eq 'back') { continue }
+        Clear-Host
+        Write-Banner $screen
+        [void](Install-Addin $a)
         if ((Read-Footer) -eq '0') { return 'quit' }
         if (-not $Root) { return }
     }
