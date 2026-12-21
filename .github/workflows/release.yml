@@ -85,3 +85,9 @@ jobs:
           generate_release_notes: true
           files: rel/*
           token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Keep the newest 2 releases, mark the newest
+        if: github.ref == 'refs/heads/main'
+        run: scripts/tidy-releases.sh "${{ inputs.name }}"
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
