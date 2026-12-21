@@ -75,7 +75,7 @@ function Read-MenuKey([string]$Prompt, [string]$Valid, [string]$Default = '') {
     $top = -1
     try {
         $y = [Console]::CursorTop
-        if ($rows.Count -and $y -lt [Console]::BufferHeight - 1 -and $rows[-1].Top -lt $y) { $top = $y }
+        if ($rows.Count -and $y -lt [Console]::BufferHeight - 1 -and $rows[0].Top -ge 0 -and $rows[-1].Top -lt $y) { $top = $y }
     } catch {}
     Write-Host "  $Prompt$(if ($Default) { " [$shown]" }): " -ForegroundColor White -NoNewline
     if ($top -ge 0 -and $cur -ge 0 -and -not (Write-MenuPick $rows -1 $cur $Prompt $top)) { $top = -1 }
@@ -151,7 +151,9 @@ function Write-Option([string]$Key, [string]$Text) {
     if (-not $script:MenuTyped) { if ($Text -eq 'Back') { $show = '<' } elseif ($Text -eq 'More') { $show = '>' } }
     # A screen with Back shows "Esc Main menu" on the row above "0 Exit"
     if ($Key -eq '0' -and @($script:MenuRows | Where-Object { $_.Text -eq 'Back' }).Count) { Write-MenuRow 'Esc' 'Main menu' $false }
-    try { if ($Key -ne '0') { [void]$script:MenuRows.Add([pscustomobject]@{ Key = $Key; Show = $show; Text = $Text; Top = [Console]::CursorTop }) } } catch {}
+    # Top stays -1 where the console has no cursor position (output redirected): no row is redrawn then
+    $top = -1; try { $top = [Console]::CursorTop } catch {}
+    if ($Key -ne '0') { [void]$script:MenuRows.Add([pscustomobject]@{ Key = $Key; Show = $show; Text = $Text; Top = $top }) }
     Write-MenuRow $show $Text $false
 }
 function Write-MenuRow([string]$Key, [string]$Text, [bool]$On) {
