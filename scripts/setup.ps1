@@ -450,6 +450,8 @@ function Install-Addin($a) {
         Move-Item -LiteralPath $tmp -Destination $dest -Force -ErrorAction Stop
         Unblock-File -LiteralPath $dest -ErrorAction SilentlyContinue
         Ok "Copied to $dir"
+        # A pack loads after its add-in: Excel puts the group of the last one loaded at the right end of the tab
+        if ($a.Parent) { Unregister-Excel $a.File }
         if ($a.App -eq 'Excel') { Register-Excel $dest }
         elseif ($a.App -eq 'PowerPoint') { Register-Ppt $dest }
         Add-TrustedLocation $a
