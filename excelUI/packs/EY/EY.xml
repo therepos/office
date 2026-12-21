@@ -1,0 +1,15 @@
+<!-- Pack EY: adds the "EY Retain" group to the ExcelUI tab (same idQ as excelUI.xml). -->
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" xmlns:x="therepos.excelUI">
+	<ribbon>
+		<tabs>
+			<tab idQ="x:t1" label="ExcelUI">
+				<group id="eyg1" label="EY Retain">
+					<button id="eyg1b01" label="Availability" size="normal" tag="GenerateRetainAvailability" onAction="RunByName" imageMso="WindowsCascade"/>
+					<button id="eyg1b02" label="Manager" size="normal" tag="ExtractJobsByManager" onAction="RunByName" imageMso="CondolatoryEvent"/>
+					<button id="eyg1b03" label="Project" size="normal" tag="ExtractJobsByEngagement" onAction="RunByName" imageMso="ChartTypeBarInsertGallery"/>
+					<button id="eyg1b04" label="Colours" size="normal" tag="NormaliseRetainColours" onAction="RunByName" imageMso="ObjectsGroup"/>
+				</group>
+			</tab>
+		</tabs>
+	</ribbon>
+</customUI>

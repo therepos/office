@@ -1,0 +1,24 @@
+name: Release excelUI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'excelUI/*'
+      - scripts/setup.ps1
+      - scripts/setup.cmd
+  workflow_dispatch:
+
+concurrency:
+  group: release-excelUI
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: ./.github/workflows/release.yml
+    permissions:
+      contents: write
+    with:
+      name: excelUI
+      src: excelUI
+      shell: excelUI/excelUI.xlam

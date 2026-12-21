@@ -1,0 +1,36 @@
+# Builds every add-in from source on each pull request and branch push, so a ribbon button without
+# its macro, a duplicate module name or a character VBA cannot store is caught before main.
+# It does not compile the VBA: that needs Office (scripts/compile-check.ps1 on a Windows PC).
+name: Build check
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.x' }
+      - run: |
+          pip install --quiet oletools
+          mkdir -p out
+          python scripts/vbabuild.py excelUI excelUI/excelUI.xlam out/excelUI.xlam
+          python scripts/vbabuild.py wordUI wordUI/wordUI.dotm out/wordUI.dotm
+          python scripts/vbabuild.py deckUI deckUI/deckUI.ppam out/deckUI.ppam
+          for d in excelUI/packs/*/; do
+            p=$(basename "$d")
+            python scripts/vbabuild.py "$d" "$d/excelUI-$p.xlam" "out/excelUI-$p.xlam"
+          done
+      - name: Every add-in and pack is known to the installer
+        shell: pwsh
+        run: |
+          foreach ($n in 'excelUI', 'wordUI', 'deckUI') { ./scripts/mksetup.ps1 -Product $n -Out "out/${n}setup.cmd" }
+          $setup = Get-Content scripts/setup.ps1 -Raw
+          foreach ($d in Get-ChildItem excelUI/packs -Directory) {
+            if ($setup -notmatch "Name = 'excelUI-$($d.Name)'") { throw "Pack $($d.Name) has no row in scripts/setup.ps1 (`$Addins)." }
+          }

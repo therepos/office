@@ -1,0 +1,77 @@
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui" onLoad="RibbonOnLoad">
+	<ribbon>
+		<tabs>
+			<tab id="t1" tag="t1" label="WordUI">
+				<group id="t1g1" label="Brand">
+					<menu id="t1g1m01" size="large" label="Insert" imageMso="PictureInsertFromFile">
+						<button id="t1g1m01b01" label="EY Logo White" tag="InsertLogoEYWhite" onAction="RunByName"/>
+						<button id="t1g1m01b02" label="EY Logo Black" tag="InsertLogoEYOffBlack" onAction="RunByName"/>
+						<button id="t1g1m01b03" label="EY Logo White StFWC" tag="InsertLogoEYSTFWCWhite" onAction="RunByName"/>
+						<button id="t1g1m01b04" label="EY Logo Black StFWC" tag="InsertLogoEYSTFWCOffBlack" onAction="RunByName"/>
+						<button id="t1g1m01b05" label="EYAPL Signature" tag="InsertSignatureEYAPL" onAction="RunByName"/>
+						<button id="t1g1m01b06" label="EYAPL Seal" tag="InsertSealEYAPL" onAction="RunByName"/>
+						<button id="t1g1m01b07" label="EYAPL Seal Round" tag="InsertSealEYAPLRound" onAction="RunByName"/>
+					</menu>
+				</group>
+				<group id="t1g2" label="Document">
+					<button id="t1g2b01" size="normal" tag="DocFontSizeDecrease" onAction="RunByName" imageMso="FontSizeDecrease"/>
+					<button id="t1g2b02" size="normal" tag="DocFontSizeIncrease" onAction="RunByName" imageMso="FontSizeIncrease"/>
+					<splitButton id="t1g2sb01" size="large">
+						<button id="t1g2sb01b00" label="Font Preset" tag="RunPresetFontRepeat" onAction="RunByName" imageMso="FontDialog"/>
+						<menu id="t1g2sb01menu">
+							<button id="t1g2sb01b01" label="Arial" tag="RunPresetFontArial" onAction="RunByName"/>
+							<button id="t1g2sb01b02" label="EYInterstate Light" tag="RunPresetFontEY" onAction="RunByName"/>
+							<button id="t1g2sb01b03" label="Times New Roman" tag="RunPresetFontTimes" onAction="RunByName"/>
+							<button id="t1g2sb01b04" label="Calibri" tag="RunPresetFontCalibri" onAction="RunByName"/>
+						</menu>
+					</splitButton>
+					<button id="t1g2b03" size="large" label="Single Spacing" tag="DocSpacingSingle" onAction="RunByName" imageMso="ParagraphDialog"/>
+					<button id="t1g2b04" size="large" label="US to UK" tag="ConvertUStoUK" onAction="RunByName" imageMso="SpellingMenu"/>
+					<button id="t1g2b05" size="large" label="All Table Margins" tag="DocTableMargin" onAction="RunByName" imageMso="GridSettings"/>
+					<button id="t1g2b06" size="large" label="Blue to Black" tag="DocFontBlueToBlack" onAction="RunByName" imageMso="FontColorPicker"/>
+					<menu id="t1g2m01" size="large" label="Reset" imageMso="Refresh">
+						<button id="t1g2m01b01" label="Formatting" tag="RunResetFormat" onAction="RunByName" imageMso="ClearFormatting"/>
+						<button id="t1g2m01b02" label="Lists" tag="RunResetList" onAction="RunByName" imageMso="Bullets"/>
+						<button id="t1g2m01b03" label="Objects" tag="RunResetObject" onAction="RunByName" imageMso="OleObjectctVerb"/>
+						<button id="t1g2m01b04" label="Tables" tag="RunResetTables" onAction="RunByName" imageMso="TableDesign"/>
+						<button id="t1g2m01b05" label="Hyperlinks" tag="RunResetHyperlinks" onAction="RunByName" imageMso="HyperlinkRemove"/>
+						<menuSeparator id="t1g2m01s01"/>
+						<button id="t1g2m01b06" label="Styles (All)" tag="RunResetStylesAll" onAction="RunByName" imageMso="QuickStylesGallery"/>
+						<button id="t1g2m01b07" label="Styles (Default)" tag="RunResetStylesDefault" onAction="RunByName" imageMso="QuickStylesGallery"/>
+						<menuSeparator id="t1g2m01s02"/>
+						<button id="t1g2m01b08" label="All" tag="ResetAll" onAction="RunByName" imageMso="Refresh"/>
+					</menu>
+				</group>
+				<group id="t1g3" label="Selection">
+					<button id="t1g3b01" size="large" label="Lists" tag="SelListAlphaRoman" onAction="RunByName" imageMso="Bullets"/>
+					<splitButton id="t1g3sb01" size="large">
+						<button id="t1g3sb01b00" label="Number" tag="SelFormatNumRepeat" onAction="RunByName" imageMso="AccountingFormat"/>
+						<menu id="t1g3sb01menu">
+							<button id="t1g3sb01b01" label="1,230" tag="SelFormatNumNoDecimal" onAction="RunByName"/>
+							<button id="t1g3sb01b02" label="1,230.00" tag="SelFormatNumDecimal" onAction="RunByName"/>
+							<button id="t1g3sb01b03" label="$1,230.00" tag="SelFormatNumDollar" onAction="RunByName"/>
+						</menu>
+					</splitButton>
+					<splitButton id="t1g3sb02" size="large">
+						<button id="t1g3sb02b00" label="Date" tag="SelFormatDateRepeat" onAction="RunByName" imageMso="DateAndTimeInsert"/>
+						<menu id="t1g3sb02menu">
+							<button id="t1g3sb02b01" label="01-Jan-26" tag="SelFormatDateShort" onAction="RunByName"/>
+							<button id="t1g3sb02b02" label="01 January 2026" tag="SelFormatDateLong" onAction="RunByName"/>
+						</menu>
+					</splitButton>
+					<separator id="t1g3sep01"/>
+					<button id="t1g3b02" size="large" label="Table Margins" tag="SelTableMargin" onAction="RunByName" imageMso="GridSettings"/>
+					<button id="t1g3b03" size="large" label="Table Borders" tag="SelTableBorder" onAction="RunByName" imageMso="TableSampleBorder"/>
+					<menu id="t1g3m01" size="large" label="Formula" imageMso="AutoSum">
+						<button id="t1g3m01b01" label="Sum" tag="SelSumColumn" onAction="RunByName" imageMso="AutoSum"/>
+						<button id="t1g3m01b02" label="Average" tag="SelAverageColumn" onAction="RunByName" imageMso="CalculatedMemberAverage"/>
+						<button id="t1g3m01b03" label="Count" tag="SelCountColumn" onAction="RunByName" imageMso="GroupSummarizeWith"/>
+					</menu>
+				</group>
+				<group id="t1g4" label="Other">
+					<button id="t1g4b01" size="large" label="Split View" tag="ViewSplitVerticalToggle" onAction="RunByName" imageMso="ViewSideBySide"/>
+				</group>
+			</tab>
+		</tabs>
+	</ribbon>
+</customUI>

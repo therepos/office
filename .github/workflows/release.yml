@@ -1,0 +1,87 @@
+# Builds one add-in from its sources and, on main, releases it. Called by the ci-*.yml workflows.
+#   source folder (*.bas, *.cls, one *.xml ribbon) + shell file  ->  the add-in (scripts/vbabuild.py, no Office)
+#   the released copy is sealed (scripts/vbaseal.py): its VBA project cannot be opened in the editor
+#   installer: true also packs scripts/setup.ps1 as <name>setup.cmd in <name>.zip
+# Off main (a manual run on a branch) it builds, seals and keeps the files as a run artifact; nothing is released.
+name: Release (shared steps)
+
+on:
+  workflow_call:
+    inputs:
+      name:        # excelUI, excelUI-EY, wordUI, deckUI: file name, tag prefix <name>-v
+        required: true
+        type: string
+      src:         # folder with the sources
+        required: true
+        type: string
+      shell:       # the add-in file in the repository that gives everything but the code
+        required: true
+        type: string
+      installer:
+        type: boolean
+        default: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.x' }
+
+      - name: Build from source
+        id: build
+        run: |
+          pip install --quiet oletools
+          mkdir -p rel
+          file="${{ inputs.name }}.${SHELL_FILE##*.}"
+          python scripts/vbabuild.py "${{ inputs.src }}" "$SHELL_FILE" "rel/$file"
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+        env:
+          SHELL_FILE: ${{ inputs.shell }}
+
+      - name: Seal the VBA project
+        run: |
+          python scripts/vbaseal.py "rel/${{ steps.build.outputs.file }}"
+          python - "rel/${{ steps.build.outputs.file }}" <<'PY'
+          import sys, zipfile
+          z = zipfile.ZipFile(sys.argv[1])
+          data = z.read([n for n in z.namelist() if n.endswith("vbaProject.bin")][0])
+          missing = [k for k in (b'CMG="00"', b'DPB="00"', b'GC="00"') if k not in data]
+          sys.exit(f"Not sealed: {missing}" if missing else 0)
+          PY
+
+      - name: Pack the installer
+        if: inputs.installer
+        shell: pwsh
+        run: |
+          ./scripts/mksetup.ps1 -Product "${{ inputs.name }}" -Out "rel/${{ inputs.name }}setup.cmd"
+          Compress-Archive -Path "rel/${{ inputs.name }}setup.cmd" -DestinationPath "rel/${{ inputs.name }}.zip" -Force
+          Remove-Item "rel/${{ inputs.name }}setup.cmd"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.name }}
+          path: rel/
+          if-no-files-found: error
+
+      - id: tag
+        if: github.ref == 'refs/heads/main'
+        uses: mathieudutour/github-tag-action@v6.2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          default_bump: patch
+          release_branches: main
+          tag_prefix: ${{ inputs.name }}-v
+
+      - if: github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.new_tag }}
+          generate_release_notes: true
+          files: rel/*
+          token: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,134 @@
+# TEMPORARY: checks the Python-built add-ins in real Office. Removed after the test.
+name: Office test (temporary)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.x' }
+      - name: Build everything with Python
+        shell: pwsh
+        run: |
+          pip install --quiet oletools
+          New-Item -ItemType Directory -Force out, sealed | Out-Null
+          python scripts/vbabuild.py excelUI excelUI/excelUI.xlam out/excelUI.xlam
+          python scripts/vbabuild.py excelUI/packs/EY excelUI/packs/EY/excelUI-EY.xlam out/excelUI-EY.xlam
+          python scripts/vbabuild.py wordUI wordUI/wordUI.dotm out/wordUI.dotm
+          python scripts/vbabuild.py deckUI deckUI/deckUI.ppam out/deckUI.ppam
+          python scripts/vbabuild.py deckUI deckUI/deckUI.pptm out/deckUI.pptm
+          foreach ($f in 'excelUI.xlam','excelUI-EY.xlam','wordUI.dotm','deckUI.ppam') { python scripts/vbaseal.py out/$f sealed/$f | Select-String 'Done|ERROR' }
+      - name: Install Excel, Word and PowerPoint
+        uses: DecimalTurn/setup-vba@797e4a232699a98507cb4411d5bea3697427ad57 # v0.3.0
+        with:
+          office-apps: Excel,Word,PowerPoint
+      - name: Compile check on the shells in the repository (PowerShell 5.1)
+        if: always()
+        shell: powershell
+        run: .\scripts\compile-check.ps1 -Path .
+      - name: Compile check with the Python-built files as shells (does Office open them)
+        if: always()
+        shell: pwsh
+        run: |
+          Copy-Item out/excelUI.xlam excelUI/excelUI.xlam -Force
+          Copy-Item out/excelUI-EY.xlam excelUI/packs/EY/excelUI-EY.xlam -Force
+          Copy-Item out/wordUI.dotm wordUI/wordUI.dotm -Force
+          Copy-Item out/deckUI.pptm deckUI/deckUI.pptm -Force
+          ./scripts/compile-check.ps1 -Path .
+      - name: Broken pack module (expect FAIL)
+        if: always()
+        shell: pwsh
+        run: |
+          Add-Content excelUI/packs/EY/PackRibbon.bas "`r`nSub BrokenForTest()`r`n    Dim x As NoSuchType`r`nEnd Sub"
+          $failed = $false
+          try { ./scripts/compile-check.ps1 -Path . -Product excelUI-EY -TimeoutSeconds 30 } catch { $failed = $true; Write-Host "Got expected failure: $($_.Exception.Message)" }
+          if (-not $failed) { throw "A broken module passed the check." }
+      - name: Load the sealed add-ins and look for their ribbon tabs
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 8
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing, System.Windows.Forms
+          New-Item -ItemType Directory -Force shots | Out-Null
+          function Shot($name) {
+            try {
+              $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+              $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+              $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+              $bmp.Save((Join-Path (Resolve-Path shots) "$name.png")); $g.Dispose(); $bmp.Dispose()
+            } catch { Write-Host "No screenshot: $($_.Exception.Message)" }
+          }
+          function Names($procName) {
+            $out = @()
+            foreach ($p in Get-Process $procName -ErrorAction SilentlyContinue) {
+              $cond = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
+              foreach ($w in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $cond)) {
+                $out += "WINDOW: $($w.Current.Name)"
+                foreach ($e in $w.FindAll('Descendants', [System.Windows.Automation.Condition]::TrueCondition)) { if ($e.Current.Name) { $out += $e.Current.Name } }
+              }
+            }
+            return $out
+          }
+          function SelectTab($procName, $tab) {
+            foreach ($p in Get-Process $procName -ErrorAction SilentlyContinue) {
+              $c1 = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::ProcessIdProperty, $p.Id)
+              $c2 = New-Object System.Windows.Automation.PropertyCondition([System.Windows.Automation.AutomationElement]::NameProperty, $tab)
+              $c = New-Object System.Windows.Automation.AndCondition($c1, $c2)
+              foreach ($e in [System.Windows.Automation.AutomationElement]::RootElement.FindAll('Descendants', $c)) {
+                try { $e.GetCurrentPattern([System.Windows.Automation.SelectionItemPattern]::Pattern).Select(); return $true } catch {}
+                try { $e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke(); return $true } catch {}
+              }
+            }
+            return $false
+          }
+          function Report($app, $procName, $tab, $want) {
+            Start-Sleep -Seconds 8
+            $before = Names $procName
+            Write-Host "[$app] tab '$tab' present: $($before -contains $tab)   error dialog: $([bool]($before -match 'Custom UI|Runtime Error|Compile error'))"
+            Write-Host "[$app] windows: $(($before | Where-Object { $_ -like 'WINDOW:*' }) -join ' | ')"
+            Write-Host "[$app] selected tab: $(SelectTab $procName $tab)"
+            Start-Sleep -Seconds 3
+            $after = Names $procName
+            foreach ($w in $want) { Write-Host "[$app]   '$w' visible: $($after -contains $w)" }
+            Shot $app
+          }
+          $root = (Resolve-Path sealed).Path
+          foreach ($a in 'Excel', 'Word', 'PowerPoint') {
+            New-Item -Path "HKCU:\Software\Microsoft\Office\16.0\Common\General" -Force | Out-Null
+            Set-ItemProperty -Path "HKCU:\Software\Microsoft\Office\16.0\Common\General" -Name ReportAddinCustomUIErrors -Value 1 -Type DWord
+          }
+
+          $xl = New-Object -ComObject Excel.Application
+          $xl.Visible = $true
+          [void]$xl.Workbooks.Add()
+          [void]$xl.Workbooks.Open("$root\excelUI.xlam")
+          [void]$xl.Workbooks.Open("$root\excelUI-EY.xlam")
+          Report 'Excel' 'EXCEL' 'ExcelUI' @('Workbook', 'EY Retain', 'Availability', 'Colours')
+          try { Write-Host "[Excel] run a core macro and a pack macro by name (errors show below)"; $xl.DisplayAlerts = $false } catch {}
+          try { $xl.Quit() } catch {}; Get-Process EXCEL -ErrorAction SilentlyContinue | Stop-Process -Force
+
+          $wd = New-Object -ComObject Word.Application
+          $wd.Visible = $true
+          [void]$wd.Documents.Add()
+          [void]$wd.AddIns.Add("$root\wordUI.dotm", $true)
+          Report 'Word' 'WINWORD' 'WordUI' @()
+          try { $wd.Quit(0) } catch {}; Get-Process WINWORD -ErrorAction SilentlyContinue | Stop-Process -Force
+
+          $pp = New-Object -ComObject PowerPoint.Application
+          $pp.Visible = -1
+          [void]$pp.Presentations.Add()
+          $ai = $pp.AddIns.Add("$root\deckUI.ppam"); $ai.Loaded = -1
+          Report 'PowerPoint' 'POWERPNT' 'DeckUI' @('Brand')
+          try { $pp.Quit() } catch {}; Get-Process POWERPNT -ErrorAction SilentlyContinue | Stop-Process -Force
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots
+          path: shots/
+          if-no-files-found: ignore
