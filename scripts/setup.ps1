@@ -16,10 +16,12 @@
 #   A pack is a small add-in of its own (excelUI-<pack>.xlam) that adds a group to the ExcelUI tab.
 #   This is the only copy of the installer: each release packs it into <name>setup.cmd (scripts/mksetup.ps1).
 #   To add an add-in or a pack, add a row to $Addins (a pack names its add-in in Parent).
+#   Replaces: an older add-in file the pack took over (excelEY.xlam). Installing excelUI removes that file
+#   and switches the pack on in its place, so the same buttons stay.
 # =============================================================================
 param([string]$Product = '', [string]$Action = '')
 
-$Version   = '2026.12.21.2'
+$Version   = '2026.12.21.3'
 $Repo      = 'therepos/office'
 $Title     = 'OFFICE ADD-INS'
 $ToolDir   = Join-Path $env:LOCALAPPDATA 'uisetup'
@@ -29,7 +31,8 @@ $Addins = @(
     [pscustomobject]@{ Name = 'excelUI'; Label = 'excelUI'; File = 'excelUI.xlam'; App = 'Excel'; Process = 'EXCEL'
                        TagPrefix = 'excelUI-v'; Parent = ''; Where = 'the ExcelUI tab is on the ribbon' }
     [pscustomobject]@{ Name = 'excelUI-EY'; Label = 'EY'; File = 'excelUI-EY.xlam'; App = 'Excel'; Process = 'EXCEL'
-                       TagPrefix = 'excelUI-EY-v'; Parent = 'excelUI'; Where = 'the EY Retain group is on the ExcelUI tab' }
+                       TagPrefix = 'excelUI-EY-v'; Parent = 'excelUI'; Where = 'the EY Retain group is on the ExcelUI tab'
+                       Replaces = 'excelEY.xlam' }
     [pscustomobject]@{ Name = 'wordUI'; Label = 'wordUI'; File = 'wordUI.dotm'; App = 'Word'; Process = 'WINWORD'
                        TagPrefix = 'wordUI-v'; Parent = ''; Where = 'the WordUI tab is on the ribbon' }
     [pscustomobject]@{ Name = 'deckUI'; Label = 'deckUI'; File = 'deckUI.ppam'; App = 'PowerPoint'; Process = 'POWERPNT'
@@ -445,6 +448,21 @@ function Install-Addin($a) {
         return $false
     }
     Set-InstalledVersion $a $ver
+    # An older add-in that one of this add-in's packs replaces: remove it and switch that pack on
+    foreach ($p in @(Get-Packs $a)) {
+        if (-not $p.Replaces) { continue }
+        $old = Join-Path (Get-DestDir $p) $p.Replaces
+        if (-not (Test-Path -LiteralPath $old)) { continue }
+        try {
+            Remove-Item -LiteralPath $old -Force -ErrorAction Stop
+            if ($p.App -eq 'Excel') { Unregister-Excel $p.Replaces }
+            Say "  [ OK ] Removed the old $($p.Replaces): it is now the $($p.Label) pack" 'Green'
+        } catch {
+            Say "  [FAIL] Could not remove the old $($p.Replaces): $($_.Exception.Message)" 'Red'
+            continue
+        }
+        if (-not (Test-Installed $p)) { [void](Install-Addin $p) }
+    }
     Write-Host ''
     Say "  Open $($a.App): $($a.Where)." 'Gray'
     return $true

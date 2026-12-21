@@ -1,0 +1,27 @@
+# TEMPORARY: tests that installing excelUI replaces an old excelEY.xlam with the EY pack. Removed after the test.
+name: Temp installer test
+on:
+  push:
+    branches: [ 'claude/**' ]
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $dir = "$env:APPDATA\Microsoft\AddIns"; New-Item -ItemType Directory -Force $dir | Out-Null
+          Set-Content "$dir\excelEY.xlam" 'old'
+          $key = 'HKCU:\Software\Microsoft\Office\16.0\Excel\Options'; New-Item -Path $key -Force | Out-Null
+          Set-ItemProperty $key -Name OPEN -Value 'C:\other\keep.xlam'
+          Set-ItemProperty $key -Name OPEN1 -Value "$dir\excelEY.xlam"
+          ./scripts/mksetup.ps1 -Product excelUI -Out excelUIsetup.cmd
+          .\scripts\setup.ps1 -Product excelUI -Action install
+          $o = Get-ItemProperty $key; $o | Format-List OPEN*
+          Get-ChildItem $dir | Select-Object Name, Length
+          $vals = @($o.OPEN, $o.OPEN1, $o.OPEN2, $o.OPEN3) -join ' | '
+          if ((Test-Path "$dir\excelEY.xlam") -or $vals -match 'excelEY' -or $vals -notmatch 'keep\.xlam' -or $vals -notmatch 'excelUI\.xlam' -or $vals -notmatch 'excelUI-EY\.xlam' -or -not (Test-Path "$dir\excelUI-EY.xlam")) { throw "Migration check failed: $vals" }
+          # a second install must not change anything
+          .\scripts\setup.ps1 -Product excelUI -Action install
+          $o2 = Get-ItemProperty $key; if ((@($o2.OPEN, $o2.OPEN1, $o2.OPEN2, $o2.OPEN3) -join ' | ') -ne $vals) { throw 'Second install changed the registry' }
