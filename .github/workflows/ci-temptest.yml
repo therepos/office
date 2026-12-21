@@ -1,0 +1,43 @@
+# TEMPORARY: tests removal of an old excelEY.xlam. Removed after the test.
+name: Temp installer test
+on:
+  push:
+    branches: [ 'claude/**' ]
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: powershell
+        run: |
+          $dir = "$env:APPDATA\Microsoft\AddIns"; New-Item -ItemType Directory -Force $dir | Out-Null
+          $key = 'HKCU:\Software\Microsoft\Office\16.0\Excel\Options'; New-Item -Path $key -Force | Out-Null
+          function Vals { $o = Get-ItemProperty $key; (@($o.OPEN, $o.OPEN1, $o.OPEN2, $o.OPEN3) | Where-Object { $_ }) -join ' | ' }
+          function Seed($path) { Remove-ItemProperty $key -Name OPEN, OPEN1, OPEN2, OPEN3 -ErrorAction SilentlyContinue; Set-ItemProperty $key -Name OPEN -Value 'C:\other\keep.xlam'; Set-ItemProperty $key -Name OPEN1 -Value $path }
+
+          Write-Host '=== A: old file in AddIns, bare path entry (old installer); Update'
+          Set-Content "$dir\excelEY.xlam" 'old'; Seed "$dir\excelEY.xlam"
+          .\scripts\setup.ps1 -Product excelUI -Action install
+          $v = Vals; Write-Host $v
+          if ((Test-Path "$dir\excelEY.xlam") -or $v -match 'excelEY' -or $v -notmatch 'keep\.xlam' -or $v -notmatch 'excelUI-EY\.xlam') { throw 'A failed' }
+
+          Write-Host '=== B: old add-in loaded from another folder (added in Excel by hand); Update'
+          .\scripts\setup.ps1 -Product excelUI-EY -Action remove
+          Seed '/R "C:\Users\me\Downloads\excelEY.xlam"'; Set-ItemProperty $key -Name OPEN2 -Value "`"$dir\excelUI.xlam`""
+          .\scripts\setup.ps1 -Product excelUI -Action install
+          $v = Vals; Write-Host $v
+          if ($v -match 'excelEY' -or $v -notmatch 'keep\.xlam' -or $v -notmatch 'excelUI-EY\.xlam' -or $v -notmatch 'excelUI\.xlam') { throw 'B failed' }
+
+          Write-Host '=== C: Remove excelUI also removes the old add-in'
+          .\scripts\setup.ps1 -Product excelUI-EY -Action remove
+          Set-Content "$dir\excelEY.xlam" 'old'; Set-ItemProperty $key -Name OPEN3 -Value "$dir\excelEY.xlam"
+          .\scripts\setup.ps1 -Product excelUI -Action remove
+          $v = Vals; Write-Host $v
+          if ((Test-Path "$dir\excelEY.xlam") -or (Test-Path "$dir\excelUI.xlam") -or $v -ne 'C:\other\keep.xlam') { throw 'C failed' }
+
+          Write-Host '=== D: only the old add-in is installed; Remove'
+          Set-Content "$dir\excelEY.xlam" 'old'; Seed "$dir\excelEY.xlam"
+          .\scripts\setup.ps1 -Product excelUI -Action remove
+          $v = Vals; Write-Host $v
+          if ((Test-Path "$dir\excelEY.xlam") -or $v -ne 'C:\other\keep.xlam') { throw 'D failed' }

@@ -21,7 +21,7 @@
 # =============================================================================
 param([string]$Product = '', [string]$Action = '')
 
-$Version   = '2026.12.21.4'
+$Version   = '2026.12.22'
 $Repo      = 'therepos/office'
 $Title     = 'OFFICE ADD-INS'
 $ToolDir   = Join-Path $env:LOCALAPPDATA 'uisetup'
@@ -450,17 +450,8 @@ function Install-Addin($a) {
     Set-InstalledVersion $a $ver
     # An older add-in that one of this add-in's packs replaces: remove it and switch that pack on
     foreach ($p in @(Get-Packs $a)) {
-        if (-not $p.Replaces) { continue }
-        $old = Join-Path (Get-DestDir $p) $p.Replaces
-        if (-not (Test-Path -LiteralPath $old)) { continue }
-        try {
-            Remove-Item -LiteralPath $old -Force -ErrorAction Stop
-            if ($p.App -eq 'Excel') { Unregister-Excel $p.Replaces }
-            Say "  [ OK ] Removed the old $($p.Replaces): it is now the $($p.Label) pack" 'Green'
-        } catch {
-            Say "  [FAIL] Could not remove the old $($p.Replaces): $($_.Exception.Message)" 'Red'
-            continue
-        }
+        if (-not (Test-Legacy $p)) { continue }
+        if (-not (Remove-Legacy $p)) { continue }
         if (-not (Test-Installed $p)) { [void](Install-Addin $p) }
     }
     Write-Host ''
@@ -468,16 +459,40 @@ function Install-Addin($a) {
     return $true
 }
 
+# The older add-in a pack replaces (Replaces = its file name): its file in the add-in folder, or an entry that
+# loads it at start from any folder
+function Test-Legacy($p) {
+    if (-not $p.Replaces) { return $false }
+    if (Test-Path -LiteralPath (Join-Path (Get-DestDir $p) $p.Replaces)) { return $true }
+    return ($p.App -eq 'Excel' -and (Test-ExcelRegistered $p.Replaces))
+}
+# Deletes that file from the add-in folder and every entry that loads it; a copy kept elsewhere is left alone
+function Remove-Legacy($p) {
+    try {
+        $old = Join-Path (Get-DestDir $p) $p.Replaces
+        if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction Stop }
+        if ($p.App -eq 'Excel') { Unregister-Excel $p.Replaces }
+        Say "  [ OK ] Removed the old $($p.Replaces) (now the $($p.Label) pack)" 'Green'
+        return $true
+    } catch {
+        Say "  [FAIL] Could not remove the old $($p.Replaces): $($_.Exception.Message)" 'Red'
+        return $false
+    }
+}
+
 function Remove-Addin($a) {
     if (Test-AppRunning $a) { Say "  [FAIL] Close $($a.App) first." 'Red'; return $false }
     try {
         $dest = Get-Dest $a
-        if (Test-Path -LiteralPath $dest) { Remove-Item -LiteralPath $dest -Force -ErrorAction Stop }
+        $had = Test-Path -LiteralPath $dest
+        if ($had) { Remove-Item -LiteralPath $dest -Force -ErrorAction Stop }
         if ($a.App -eq 'Excel') { Unregister-Excel $a.File }
         elseif ($a.App -eq 'PowerPoint') { Unregister-Ppt $a.File }
         Remove-TrustedLocation $a
         Set-InstalledVersion $a ''
-        Say "  [ OK ] $($a.Label) removed" 'Green'
+        if (Test-Installed $a) { throw "could not delete $dest" }
+        if ($had) { Say "  [ OK ] $($a.Label) removed" 'Green' }
+        foreach ($p in @(Get-Packs $a)) { if (Test-Legacy $p) { [void](Remove-Legacy $p) } }
         return $true
     } catch {
         Say "  [FAIL] $($_.Exception.Message)" 'Red'
@@ -581,6 +596,9 @@ function Show-Addin($a, [bool]$Root) {
         } else {
             $screen = "$head > Remove"
             $there = @(@($a) + $packs | Where-Object { Test-Installed $_ })
+            $legacy = @($packs | Where-Object { Test-Legacy $_ })
+            # An old add-in with nothing else installed: removing the add-in itself clears it
+            if ($legacy.Count -and -not ($there | Where-Object { $_.Name -eq $a.Name })) { $there = @($a) + $there }
             Clear-Host
             Write-Banner $screen
             if (-not $there.Count) { Say "  $($a.Name) is not installed." 'Yellow' }
@@ -590,9 +608,10 @@ function Show-Addin($a, [bool]$Root) {
                 if ($w -eq 'back') { continue }
                 Clear-Host
                 Write-Banner $screen
-                foreach ($x in $there) { Say "  $(Get-Dest $x)" 'Gray' }
+                foreach ($x in $there) { if (Test-Installed $x) { Say "  $(Get-Dest $x)" 'Gray' } }
+                foreach ($x in $legacy) { Say "  $($x.Replaces) (old add-in)" 'Gray' }
                 Write-Host ''
-                $ask = if ($there.Count -gt 1) { "Remove $($a.Name) and its packs?" } else { "Remove $($there[0].Name)?" }
+                $ask = if ($there.Count -gt 1 -or $legacy.Count) { "Remove $($a.Name) and its packs?" } else { "Remove $($there[0].Name)?" }
                 if (Read-Confirm $ask) { foreach ($x in $there) { [void](Remove-Addin $x) } } else { Say '  Nothing removed.' 'Gray' }
             }
         }
