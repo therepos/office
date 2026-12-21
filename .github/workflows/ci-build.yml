@@ -22,7 +22,7 @@ jobs:
       - name: Every pack is known to the installer
         shell: pwsh
         run: |
-          ./scripts/mksetup.ps1 -Out out/addinsetup.cmd
+          ./scripts/mksetup.ps1 -Out out/officeUIsetup.cmd
           $setup = Get-Content scripts/setup.ps1 -Raw
           foreach ($d in Get-ChildItem excelUI/packs -Directory) {
             if ($setup -notmatch "Name = 'excelUI-$($d.Name)'") { throw "Pack $($d.Name) has no row in scripts/setup.ps1 (`$Addins)." }

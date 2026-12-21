@@ -1,7 +1,7 @@
 # Purpose: Install, update or remove the excelUI, wordUI and deckUI Office add-ins, and switch excelUI packs on or off
 # =============================================================================
 # Usage:
-#   addinsetup.cmd   double-click (from the release zip): this script
+#   officeUIsetup.cmd  double-click (from the release zip): this script
 #   1-3 = an add-in  opens its menu: Install (or Update), Packs, Remove
 #   4 = Install all  or Update all when every add-in is installed; updates the packs that are on too
 #       Packs        excelUI only: optional feature sets (EY, ...), a key switches one on or off
@@ -18,16 +18,16 @@
 #   AddIns folder and are set to load at start (Excel: Options OPEN value; PowerPoint: its AddIns key);
 #   wordUI goes to Word's STARTUP folder. The Office app must be closed.
 #   A pack is a small add-in of its own (excelUI-<pack>.xlam) that adds a group to the ExcelUI tab.
-#   This is the only copy of the installer: each release packs it into addinsetup.cmd (scripts/mksetup.ps1).
+#   This is the only copy of the installer: each release packs it into officeUIsetup.cmd (scripts/mksetup.ps1).
 #   To add an add-in or a pack, add a row to $Addins (a pack names its add-in in Parent).
 #   Replaces: an older add-in file the pack took over (excelEY.xlam). Installing excelUI removes that file
 #   and switches the pack on in its place, so the same buttons stay.
 # =============================================================================
 param([string]$Product = '', [string]$Action = '')
 
-$Version   = '2026.12.22.4'
+$Version   = '2026.12.22.5'
 $Repo      = 'therepos/office'
-$Title     = 'OFFICE ADD-INS'
+$Title     = 'OFFICEUI SETUP'
 $ToolDir   = Join-Path $env:LOCALAPPDATA 'uisetup'
 $StateFile = Join-Path $ToolDir 'installed.json'
 $OfficeVersions = @('16.0', '15.0', '14.0')
@@ -756,7 +756,7 @@ if ($Product) {
     elseif ($Action -ieq 'install' -or $Action -ieq 'update') { foreach ($a in $list) { [void](Install-Addin $a) } }
     else { Fail "Unknown action '$Action'. Use: install, remove" }
 } else {
-    try { $Host.UI.RawUI.WindowTitle = 'Office Add-ins' } catch {}
+    try { $Host.UI.RawUI.WindowTitle = 'officeUI Setup' } catch {}
     $last = ''
     # Main menu
     while ($true) {

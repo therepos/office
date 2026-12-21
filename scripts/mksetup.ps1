@@ -1,5 +1,5 @@
-# Purpose: Build addinsetup.cmd, the double-click installer of all add-ins, for a release
-# Usage:   ./scripts/mksetup.ps1 -Out rel/addinsetup.cmd
+# Purpose: Build officeUIsetup.cmd, the double-click installer of all add-ins, for a release
+# Usage:   ./scripts/mksetup.ps1 -Out rel/officeUIsetup.cmd
 # Note:    The .cmd is scripts/setup.cmd (launcher) followed by scripts/setup.ps1 (the installer)
 param([Parameter(Mandatory = $true)][string]$Out)
 $ErrorActionPreference = "Stop"

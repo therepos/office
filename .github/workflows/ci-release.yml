@@ -43,8 +43,8 @@ jobs:
       - name: Pack the installer
         shell: pwsh
         run: |
-          ./scripts/mksetup.ps1 -Out addinsetup.cmd
-          Compress-Archive -Path addinsetup.cmd -DestinationPath rel/addinsetup.zip -Force
+          ./scripts/mksetup.ps1 -Out officeUIsetup.cmd
+          Compress-Archive -Path officeUIsetup.cmd -DestinationPath rel/officeUIsetup.zip -Force
 
       - uses: actions/upload-artifact@v4
         with:
@@ -65,7 +65,7 @@ jobs:
         with:
           tag_name: ${{ steps.tag.outputs.tag }}
           target_commitish: ${{ github.sha }}
-          body: Download `addinsetup.zip`, unzip it and double-click `addinsetup.cmd`. It downloads the other files itself.
+          body: Download `officeUIsetup.zip`, unzip it and double-click `officeUIsetup.cmd`. It downloads the other files itself.
           generate_release_notes: true
           files: rel/*
 

@@ -1,7 +1,7 @@
 ## Usage
 
-Download [addinsetup.zip](https://github.com/therepos/office/releases/latest/download/addinsetup.zip),
-unzip it and double-click `addinsetup.cmd`. Pick an add-in, or all of them.
+Download [officeUIsetup.zip](https://github.com/therepos/office/releases/latest/download/officeUIsetup.zip),
+unzip it and double-click `officeUIsetup.cmd`. Pick an add-in, or all of them.
 
 - **excelUI** - Excel.
 - **wordUI** - Word.
@@ -40,13 +40,13 @@ office
 - **vbabuild.py** - builds the add-in from the modules, the ribbon and the shell. No Office needed.
 - **vbaseal.py** - seals the built add-in so the VBA editor cannot open its code.
 - **setup.ps1** - the installer.
-- **setup.cmd**, **mksetup.ps1** - pack the installer into the `addinsetup.cmd` of each release.
+- **setup.cmd**, **mksetup.ps1** - pack the installer into the `officeUIsetup.cmd` of each release.
 - **compile-check.ps1** - compiles every module in the real Office apps. See Compile check below.
 
 ## Installer
 
 ```
-addinsetup.cmd
+officeUIsetup.cmd
 ├── excelUI, wordUI, deckUI
 │   ├── Install
 │   ├── Update
@@ -55,7 +55,7 @@ addinsetup.cmd
 └── Install all
 ```
 
-- **`addinsetup.cmd`** - double-click to run. No admin needed. Close the Office app first.
+- **`officeUIsetup.cmd`** - double-click to run. No admin needed. Close the Office app first.
 - **Install** - downloads the latest release and sets it to load when the Office app starts.
 - **Update** - the same, over the installed one. Also updates the packs that are on, and
    replaces the old `excelEY` with the EY pack.
