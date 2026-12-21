@@ -50,6 +50,15 @@ $Addins = @(
 # >>> say
 function Say($msg, $color = 'Gray') { Write-Host $msg -ForegroundColor $color }
 # <<< say
+# Message lines as in therepos/proxmox (admonition): only the tag is coloured
+function Write-Tag([string]$Tag, [string]$Color, [string]$Msg) {
+    Write-Host "  [$Tag]" -ForegroundColor $Color -NoNewline
+    Write-Host " $Msg"
+}
+function Ok([string]$Msg)   { Write-Tag ' OK ' 'Green' $Msg }
+function Info([string]$Msg) { Write-Tag 'INFO' 'Gray' $Msg }
+function Warn([string]$Msg) { Write-Tag 'WARN' 'Yellow' $Msg }
+function Fail([string]$Msg) { Write-Tag 'FAIL' 'Red' $Msg }
 
 # >>> menukey
 # Option rows on screen since the banner (key, text, line), for Read-MenuKey's White key
@@ -134,12 +143,14 @@ function Write-MenuPick($Rows, [int]$Old, [int]$New, [string]$Prompt, [int]$Top)
         return $true
     } catch { return $false }
 }
-function Write-Banner([string]$Title) {
+# -Ver: the version, dimmed after the title (main menu only)
+function Write-Banner([string]$Title, [string]$Ver) {
     $script:MenuRows.Clear()
     $line = '  ' + ('=' * 45)
     Write-Host ''
     Write-Host $line -ForegroundColor Cyan
-    Write-Host "        $Title" -ForegroundColor Cyan
+    Write-Host "  $Title" -ForegroundColor Cyan -NoNewline
+    if ($Ver) { Write-Host "  v$Ver" -ForegroundColor DarkGray } else { Write-Host '' }
     Write-Host $line -ForegroundColor Cyan
     Write-Host ''
 }
@@ -252,14 +263,11 @@ function Get-Latest($a) {
     return $null
 }
 function Get-StatusText($a) {
+    if (-not (Test-Installed $a)) { return 'not installed' }
     $latest = Get-Latest $a
-    if (-not (Test-Installed $a)) {
-        if ($latest) { return "not installed, latest $($latest.Version)" }
-        return 'not installed'
-    }
     $have = Get-InstalledVersion $a
-    $t = if ($have) { "installed $have" } else { 'installed' }
-    if ($latest -and $have -ne $latest.Version) { $t += ", latest $($latest.Version)" }
+    $t = "installed $have".Trim()
+    if ($latest -and $have -ne $latest.Version) { $t += ', update available' }
     return $t
 }
 
@@ -402,8 +410,7 @@ function Wait-AppClosed([string]$Screen, $a) {
         if (-not (Test-AppRunning $a)) { return 'ok' }
         Clear-Host
         Write-Banner $Screen
-        Say "  Close $($a.App) first." 'Yellow'
-        Say '  A change made while it runs is undone when it closes, or fails.' 'Gray'
+        Warn "Close $($a.App) first, or the change is lost"
         Write-Host ''
         Write-Option '1' 'Retry'
         Write-Option '<' 'Back'
@@ -417,10 +424,10 @@ function Wait-AppClosed([string]$Screen, $a) {
 
 # True when the add-in is in place and set to load
 function Install-Addin($a) {
-    if (Test-AppRunning $a) { Say "  [FAIL] Close $($a.App) first." 'Red'; return $false }
-    Say "  [ OK ] $($a.App) is closed" 'Green'
+    if (Test-AppRunning $a) { Fail "Close $($a.App) first."; return $false }
+    Ok "$($a.App) is closed"
     $latest = Get-Latest $a
-    if (-not $latest) { Say "  [FAIL] Cannot reach GitHub, or no release has $($a.File)." 'Red'; return $false }
+    if (-not $latest) { Fail "Cannot reach GitHub, or no release has $($a.File)."; return $false }
     $url = $latest.Url
     $ver = $latest.Version
     $dir = Get-DestDir $a
@@ -432,24 +439,24 @@ function Install-Addin($a) {
         Invoke-WebRequest -Uri $url -OutFile $tmp -UseBasicParsing -ErrorAction Stop
         $head = [IO.File]::ReadAllBytes($tmp)
         if ($head.Length -lt 1000 -or $head[0] -ne 0x50 -or $head[1] -ne 0x4B) { throw 'the file is not an Office add-in' }
-        Say "  [ OK ] Downloaded $($a.File)  $ver" 'Green'
+        Ok "Downloaded $($a.File)  $ver"
     } catch {
         Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-        Say "  [FAIL] Download: $($_.Exception.Message)" 'Red'
+        Fail "Download: $($_.Exception.Message)"
         return $false
     }
     try {
         New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop | Out-Null
         Move-Item -LiteralPath $tmp -Destination $dest -Force -ErrorAction Stop
         Unblock-File -LiteralPath $dest -ErrorAction SilentlyContinue
-        Say "  [ OK ] Copied to $dir" 'Green'
+        Ok "Copied to $dir"
         if ($a.App -eq 'Excel') { Register-Excel $dest }
         elseif ($a.App -eq 'PowerPoint') { Register-Ppt $dest }
         Add-TrustedLocation $a
-        Say "  [ OK ] Set to load when $($a.App) starts" 'Green'
+        Ok "Set to load when $($a.App) starts"
     } catch {
         Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-        Say "  [FAIL] $($_.Exception.Message)" 'Red'
+        Fail "$($_.Exception.Message)"
         return $false
     }
     Set-InstalledVersion $a $ver
@@ -460,7 +467,7 @@ function Install-Addin($a) {
         if (Test-Legacy $p) { if (Remove-Legacy $p) { $on = $true } else { $ok = $false } }
         if ($on -and -not (Install-Addin $p)) { $ok = $false }
     }
-    if (-not $a.Parent) { Say "  Open $($a.App): $($a.Where)." 'Gray' }
+    if (-not $a.Parent) { Info "Open $($a.App): $($a.Where)" }
     return $ok
 }
 
@@ -477,16 +484,16 @@ function Remove-Legacy($p) {
         $old = Join-Path (Get-DestDir $p) $p.Replaces
         if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force -ErrorAction Stop }
         if ($p.App -eq 'Excel') { Unregister-Excel $p.Replaces }
-        Say "  [ OK ] Removed the old $($p.Replaces) (now the $($p.Label) pack)" 'Green'
+        Ok "Removed the old $($p.Replaces) (now the $($p.Label) pack)"
         return $true
     } catch {
-        Say "  [FAIL] Could not remove the old $($p.Replaces): $($_.Exception.Message)" 'Red'
+        Fail "Could not remove the old $($p.Replaces): $($_.Exception.Message)"
         return $false
     }
 }
 
 function Remove-Addin($a) {
-    if (Test-AppRunning $a) { Say "  [FAIL] Close $($a.App) first." 'Red'; return $false }
+    if (Test-AppRunning $a) { Fail "Close $($a.App) first."; return $false }
     try {
         $dest = Get-Dest $a
         $had = Test-Path -LiteralPath $dest
@@ -496,10 +503,10 @@ function Remove-Addin($a) {
         Remove-TrustedLocation $a
         Set-InstalledVersion $a ''
         if (Test-Installed $a) { throw "could not delete $dest" }
-        if ($had) { Say "  [ OK ] $($a.File) removed" 'Green' } else { Say "  $($a.File) is not installed." 'Yellow' }
+        if ($had) { Ok "$($a.File) removed" } else { Info "$($a.File) is not installed" }
         return $true
     } catch {
-        Say "  [FAIL] $($_.Exception.Message)" 'Red'
+        Fail "$($_.Exception.Message)"
         return $false
     }
 }
@@ -561,10 +568,10 @@ function Remove-Found($it) {
         if ($it.Path) { Remove-Item -LiteralPath $it.Path -Force -ErrorAction Stop }
         if ($it.App -eq 'Excel') { Unregister-Excel $it.Leaf }
         elseif ($it.App -eq 'PowerPoint') { Unregister-Ppt $it.Leaf }
-        Say "  [ OK ] $($it.Leaf) removed" 'Green'
+        Ok "$($it.Leaf) removed"
         return $true
     } catch {
-        Say "  [FAIL] $($it.Leaf): $($_.Exception.Message)" 'Red'
+        Fail "$($it.Leaf): $($_.Exception.Message)"
         return $false
     }
 }
@@ -583,13 +590,13 @@ function Show-Remove($a, [string]$Head) {
         Clear-Host
         Write-Banner $screen
         if (-not $items.Count) {
-            Say "  No $($a.App) add-ins found on this PC." 'Yellow'
+            Info "No $($a.App) add-ins found on this PC"
             if ((Read-Footer) -eq '0') { return 'quit' }
             return
         }
         # A long list pages: More is the next page, Back the previous one
         $shown = @($items | Select-Object -Skip ($page * $per) -First $per)
-        Say "  $($a.App) add-ins on this PC. A key removes that one.$(if ($pages -gt 1) { " Page $($page + 1) of $pages" })" 'Gray'
+        Info "$($a.App) add-ins on this PC. A key removes one.$(if ($pages -gt 1) { " Page $($page + 1) of $pages" })"
         Write-Host ''
         $width = ($shown | ForEach-Object { $_.Leaf.Length } | Measure-Object -Maximum).Maximum
         $valid = '0<'
@@ -618,11 +625,11 @@ function Show-Remove($a, [string]$Head) {
         if ($w -eq 'back') { continue }
         Clear-Host
         Write-Banner $screen
-        Say "  $($it.Leaf)$(if ($it.Note) { "  ($($it.Note))" })" 'White'
-        if ($it.Path) { Say "  $($it.Path)" 'Gray' }
-        else { Say "  Loads from $($it.From). That file stays; $($a.App) just stops loading it." 'Gray' }
+        if ($it.Note) { Info "$($it.Leaf): $($it.Note)" }
+        if ($it.Path) { Info "In $(Split-Path -Parent $it.Path)" }
+        else { Info "In $($it.From). The file stays; $($a.App) stops loading it" }
         Write-Host ''
-        if (Read-Confirm "Remove $($it.Leaf)?") { [void](Remove-Found $it) } else { Say '  Nothing removed.' 'Gray' }
+        if (Read-Confirm "Remove $($it.Leaf)?") { [void](Remove-Found $it) } else { Info 'Nothing removed' }
         if ((Read-Footer) -eq '0') { return 'quit' }
     }
 }
@@ -634,7 +641,7 @@ function Show-Packs($a, [string]$Head) {
     while ($true) {
         Clear-Host
         Write-Banner "$Head > Packs"
-        Say '  A key switches a pack on or off.' 'Gray'
+        Info 'A key switches a pack on or off'
         Write-Host ''
         $width = ($packs | ForEach-Object { $_.Label.Length } | Measure-Object -Maximum).Maximum
         $keys = ''
@@ -679,7 +686,8 @@ function Install-All([string]$Screen) {
         if (Install-Addin $a) { $n++ }
         Write-Host ''
     }
-    Say "  $n of $($tops.Count) add-ins installed." $(if ($n -eq $tops.Count) { 'Green' } else { 'Yellow' })
+    $msg = "$n of $($tops.Count) add-ins installed"
+    if ($n -eq $tops.Count) { Ok $msg } else { Warn $msg }
     if ((Read-Footer) -eq '0') { return 'quit' }
 }
 
@@ -694,7 +702,7 @@ function Show-Addin($a) {
         $verb = if ($installed) { 'Update' } else { 'Install' }
         Clear-Host
         Write-Banner $head
-        Say "  $($a.Name) for $($a.App): $(Get-StatusText $a)" 'Gray'
+        Info "$($a.App): $(Get-StatusText $a)"
         Write-Host ''
         # Rows in order; the key is the row number
         $rows = @('install')
@@ -741,18 +749,19 @@ function Show-Addin($a) {
 
 if ($Product) {
     $list = @(if ($Product -ieq 'all') { Get-Tops } else { $Addins | Where-Object { $_.Name -ieq $Product } })
-    if (-not $list.Count) { Say "  Unknown add-in '$Product'. Use: all, $(($Addins | ForEach-Object { $_.Name }) -join ', ')" 'Red' }
+    if (-not $list.Count) { Fail "Unknown add-in '$Product'. Use: all, $(($Addins | ForEach-Object { $_.Name }) -join ', ')" }
     elseif ($Action -ieq 'remove') { foreach ($a in $list) { [void](Remove-Addin $a) } }
     elseif ($Action -ieq 'install' -or $Action -ieq 'update') { foreach ($a in $list) { [void](Install-Addin $a) } }
-    else { Say "  Unknown action '$Action'. Use: install, remove" 'Red' }
+    else { Fail "Unknown action '$Action'. Use: install, remove" }
 } else {
     try { $Host.UI.RawUI.WindowTitle = 'Office Add-ins' } catch {}
     $last = ''
     # Main menu
     while ($true) {
         Clear-Host
-        Write-Banner $Title
-        Say "  Version $Version" 'Gray'
+        Write-Banner $Title $Version
+        $r = Get-Release
+        if ($r) { Info "Latest release: $($r.tag_name)" } else { Warn 'Cannot reach GitHub: Remove works, installing does not' }
         Write-Host ''
         $tops = @(Get-Tops)
         $verb = if (@($tops | Where-Object { -not (Test-Installed $_) }).Count) { 'Install all' } else { 'Update all' }

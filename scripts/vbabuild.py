@@ -9,7 +9,7 @@ Usage:
     - The single *.xml in <src_dir> replaces customUI/customUI14.xml. The build stops when a
       ribbon control points to a macro that is not in the source.
 Note: Writes a source-only VBA project (no compiled p-code). Office recompiles the
-      source on first open, as it does for files saved by LibreOffice. Used by release.yml
+      source on first open, as it does for files saved by LibreOffice. Used by build.sh
 """
 
 import io
