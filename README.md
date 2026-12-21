@@ -1,68 +1,96 @@
-## Office add-ins
-
-| Add-in | For | Install |
-| --- | --- | --- |
-| excelUI | Excel | [excelUI.zip](https://github.com/therepos/office/releases?q=excelUI-v&expanded=true) |
-| wordUI | Word | [wordUI.zip](https://github.com/therepos/office/releases?q=wordUI-v&expanded=true) |
-| deckUI | PowerPoint | [deckUI.zip](https://github.com/therepos/office/releases?q=deckUI-v&expanded=true) |
-| officejs | Outlook and Excel on the web | see [officejs](officejs/README.md) |
-
 ## Usage
 
-1. Download the add-in's zip from its latest release (table above).
-2. Unzip it and double-click `<name>setup.cmd`. Press `1` to install or update, `3` (excelUI) or `2` to remove. No admin needed; close the Office app first.
-3. Open the Office app: the add-in's tab is on the ribbon.
+Download the zip from the add-in's latest release, unzip it and double-click `<name>setup.cmd`.
 
-### Packs (excelUI)
-
-A pack is an optional set of features for one entity or project, such as `EY`. In `excelUIsetup.cmd` choose `2 Packs` and press a pack's key to switch it on or off. A pack that is on adds its own group to the ExcelUI tab; switching it off removes it again and leaves excelUI as it was.
-
-## Changing an add-in
-
-Edit the sources and merge to `main`. The release workflow builds the add-in from source (no Office involved), seals its VBA project and publishes a release; nothing is built by hand.
-
-| What | Where |
-| --- | --- |
-| VBA modules | `<add-in>/*.bas`, `*.cls` |
-| Ribbon | `<add-in>/<add-in>.xml`. A button runs the macro named in its `tag` (`onAction="RunByName"`) |
-| A new excelUI pack | a folder `excelUI/packs/<pack>` (copy `EY`), and one row in `$Addins` in `scripts/setup.ps1` |
-| Installer | `scripts/setup.ps1`, the one installer of every add-in; each release packs it into `<name>setup.cmd` |
-
-The add-in file in each folder (`excelUI.xlam`, `wordUI.dotm`, `deckUI.ppam`, `deckUI.pptm`) is only the shell the build starts from (sheets, styles, references). Its own code is ignored, so it does not need updating when the sources change.
-
-Every branch push and pull request runs a build check: a ribbon button without its macro stops it. The released file is sealed: the VBA editor cannot open its project.
-
-## Compile check
-
-The build does not compile the VBA, so a typing mistake in a module would only show up in the Office app. To compile every module of `main` in the real apps, paste this into PowerShell on a Windows PC with Office:
-
-```powershell
-irm https://raw.githubusercontent.com/therepos/office/main/scripts/compile-check.ps1 | iex
-```
-
-It prints `PASS` per add-in, or the file and line of the compile error. To check a branch before merging it, or some add-ins only: `& ([scriptblock]::Create((irm <same address>))) -Branch my-branch -Product excelUI, excelUI-EY`. Nothing is saved or installed. Each Office app needs "Trust access to the VBA project object model" turned on once (File > Options > Trust Center > Trust Center Settings > Macro Settings).
+- [excelUI](https://github.com/therepos/office/releases?q=excelUI-v&expanded=true) - Excel.
+- [wordUI](https://github.com/therepos/office/releases?q=wordUI-v&expanded=true) - Word.
+- [deckUI](https://github.com/therepos/office/releases?q=deckUI-v&expanded=true) - PowerPoint.
+- [officejs](officejs/README.md) - Outlook and Excel on the web.
 
 ## Structure
 
 ```
 office
-├── excelUI                 # Excel add-in: modules, excelUI.xml (ribbon), excelUI.xlam (shell)
+├── .github
+│   └── workflows
+├── excelUI
 │   └── packs
-│       └── EY              # pack: modules, EY.xml (its ribbon group), excelUI-EY.xlam (shell)
-├── wordUI                  # Word add-in: modules, wordUI.xml, wordUI.dotm
-├── deckUI                  # PowerPoint add-in: modules, deckUI.xml, deckUI.ppam (shell), deckUI.pptm (compile check)
-├── officejs                # web add-ins (Office.js), served by GitHub Pages
-├── scripts
-│   ├── vbabuild.py         # sources + shell -> add-in, no Office
-│   ├── vbaseal.py          # seal the VBA project of a built add-in
-│   ├── setup.ps1           # the installer (menus, install, update, remove, packs)
-│   ├── setup.cmd           # launcher that setup.ps1 is appended to
-│   ├── mksetup.ps1         # setup.cmd + setup.ps1 -> <name>setup.cmd
-│   └── compile-check.ps1   # compile every add-in in real Office
-└── .github
-    └── workflows           # release.yml (shared steps), ci-<add-in>.yml, ci-excelUI-packs.yml, ci-build.yml
+│       └── <pack>
+├── wordUI
+├── deckUI
+├── officejs
+└── scripts
+    ├── vbabuild.py
+    ├── vbaseal.py
+    ├── setup.ps1
+    ├── setup.cmd
+    ├── mksetup.ps1
+    └── compile-check.ps1
 ```
 
-## Resources
+- **workflows** - on every change to `main`, GitHub builds the add-in, publishes a release and deletes
+   merged branches. Other branches get a build check only.
+- **excelUI**, **wordUI**, **deckUI** - one add-in each: its modules (`.bas`, `.cls`), its ribbon
+   (`<name>.xml`) and its shell.
+- **packs** - optional features of excelUI for one entity or project, such as `EY`.
+- **officejs** - the web add-ins.
+- **vbabuild.py** - builds the add-in from the modules, the ribbon and the shell. No Office needed.
+- **vbaseal.py** - seals the built add-in so the VBA editor cannot open its code.
+- **setup.ps1** - the one installer of every add-in.
+- **setup.cmd**, **mksetup.ps1** - pack the installer into the `<name>setup.cmd` of each release.
+- **compile-check.ps1** - compiles every module in the real Office apps. See Compile check below.
 
+## Installer
+
+```
+<name>setup.cmd
+├── Install
+├── Update
+├── Packs
+└── Remove
+```
+
+- **`<name>setup.cmd`** - double-click to run. No admin needed. Close the Office app first.
+- **Install** - downloads the latest release and sets it to load when the Office app starts.
+- **Update** - the same, over the installed one. Also replaces the old `excelEY` with the EY pack.
+- **Packs** - excelUI only. A key switches a pack on or off. A pack that is on adds its own group to
+   the ExcelUI tab.
+- **Remove** - lists every add-in found for that Office app, also ones from elsewhere. A key removes
+   that one, after asking.
+
+## Changes
+
+```
+<add-in>
+├── *.bas, *.cls
+├── <add-in>.xml
+└── <add-in>.xlam, .dotm, .ppam
+```
+
+- **`*.bas`, `*.cls`** - the code. Edit and merge to `main`. Nothing is built by hand.
+- **`<add-in>.xml`** - the ribbon. A button runs the macro named in its `tag`. A button without its
+   macro stops the build.
+- **`.xlam`, `.dotm`, `.ppam`** - the shell the build starts from. Its own code is ignored, so it
+   never needs updating.
+- **New pack** - copy `excelUI/packs/EY` to `excelUI/packs/<pack>` and add one row to `$Addins` in
+   `setup.ps1`.
+
+## Compile check
+
+The build does not compile the code. To compile every module of `main`, paste this into PowerShell
+on a Windows PC with Office:
+
+```powershell
+irm https://raw.githubusercontent.com/therepos/office/main/scripts/compile-check.ps1 | iex
+```
+
+- Prints `PASS` per add-in, or the file and line of the error. Nothing is saved or installed.
+- `-Branch <name>` checks a branch before it is merged. `-Product excelUI, excelUI-EY` checks some
+   add-ins only. Both need `& ([scriptblock]::Create((irm <address>)))` in place of `| iex`.
+- Each Office app needs "Trust access to the VBA project object model" turned on once, under
+   File > Options > Trust Center > Trust Center Settings > Macro Settings.
+
+## References
+
+- [officejs](officejs/README.md)
 - [Office RibbonX Editor](https://github.com/fernandreu/office-ribbonx-editor)
