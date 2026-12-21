@@ -18,10 +18,17 @@ jobs:
           .\scripts\mksetup.ps1 -Product excelUI -Out excelUIsetup.cmd
           Set-Content keys1.txt '3', '>', '<', '>', '2', 'esc', '2', '<', '0' -Encoding ascii
           Set-Content keys2.txt '3', '1', '', '2', '1', '0' -Encoding ascii
-      - name: "Remove, More, Back, More, pick, Esc to main menu, Packs, Back, Exit"
+      - name: "Sanity: Remove list, Exit"
         shell: cmd
-        run: excelUIsetup.cmd < keys1.txt
+        timeout-minutes: 2
+        run: (echo 3& echo 0) | excelUIsetup.cmd
+      - name: "Remove, More, Back, More, pick, Esc to main menu, Packs, Back, Exit"
+        if: always()
+        shell: cmd
+        timeout-minutes: 2
+        run: type keys1.txt | excelUIsetup.cmd
       - name: "Remove, pick, Enter at the stop shows the list again, Packs, toggle, Exit"
         if: always()
         shell: cmd
-        run: excelUIsetup.cmd < keys2.txt
+        timeout-minutes: 2
+        run: type keys2.txt | excelUIsetup.cmd
