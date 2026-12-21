@@ -5,9 +5,10 @@
 param(
     [Parameter(Mandatory = $true)][string]$Product,
     [Parameter(Mandatory = $true)][string]$Out,
-    [string]$From = $PSScriptRoot
+    [string]$From = ""
 )
 $ErrorActionPreference = "Stop"
+if (-not $From) { $From = Split-Path -Parent $MyInvocation.MyCommand.Path }
 
 function Read-Part([string]$Name) {
     if ($From -match '^https://') {
