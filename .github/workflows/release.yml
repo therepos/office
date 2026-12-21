@@ -86,7 +86,7 @@ jobs:
           files: rel/*
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Keep the newest 2 releases, mark the newest
+      - name: Keep the newest 2 releases
         if: github.ref == 'refs/heads/main'
         run: scripts/tidy-releases.sh "${{ inputs.name }}"
         env:

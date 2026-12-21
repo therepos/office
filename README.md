@@ -39,7 +39,7 @@ office
 - **vbaseal.py** - seals the built add-in so the VBA editor cannot open its code.
 - **setup.ps1** - the one installer of every add-in.
 - **setup.cmd**, **mksetup.ps1** - pack the installer into the `<name>setup.cmd` of each release.
-- **tidy-releases.sh** - keeps the newest 2 releases of each add-in and marks the newest `(latest)`.
+- **tidy-releases.sh** - keeps the newest 2 releases of each add-in.
 - **compile-check.ps1** - compiles every module in the real Office apps. See Compile check below.
 
 ## Installer
