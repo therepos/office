@@ -84,7 +84,7 @@
 					<button id="t1g3b07" label="Grey" size="normal" tag="FormatTableBordersGrey" onAction="RunByName" imageMso="BordersAll"/>
 				</group>
 				<!-- Group: Format -->
-				<group idQ="x:t1g4" label="Format">
+				<group id="t1g4" label="Format">
 					<splitButton id="t1g4sb01" size="large">
 						<button id="t1g4sb01b00" label="Cell" tag="RunFormatHighlightRepeat" onAction="RunByName" getImage="GetHighlightColor"/>
 						<menu id="t1g4sb01menu">

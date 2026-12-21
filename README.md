@@ -59,8 +59,8 @@ addinsetup.cmd
 - **Install** - downloads the latest release and sets it to load when the Office app starts.
 - **Update** - the same, over the installed one. Also updates the packs that are on, and
    replaces the old `excelEY` with the EY pack.
-- **Packs** - excelUI only. A key switches a pack on or off. A pack that is on adds its own group to
-   the ExcelUI tab.
+- **Packs** - excelUI only. A key switches a pack on or off. A pack that is on adds its own group at
+   the right end of the ExcelUI tab.
 - **Install all** - all three at once. `Update all` once they are installed.
 - **Remove** - lists every add-in found for that Office app, also ones from elsewhere. A key removes
    that one, after asking.

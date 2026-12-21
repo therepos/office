@@ -3,7 +3,7 @@
 	<ribbon>
 		<tabs>
 			<tab idQ="x:t1" label="ExcelUI">
-				<group id="eyg1" insertAfterQ="x:t1g4" label="EY Retain">
+				<group id="eyg1" label="EY Retain">
 					<button id="eyg1b01" label="Availability" size="normal" tag="GenerateRetainAvailability" onAction="RunByName" imageMso="WindowsCascade"/>
 					<button id="eyg1b02" label="Manager" size="normal" tag="ExtractJobsByManager" onAction="RunByName" imageMso="CondolatoryEvent"/>
 					<button id="eyg1b03" label="Project" size="normal" tag="ExtractJobsByEngagement" onAction="RunByName" imageMso="ChartTypeBarInsertGallery"/>
