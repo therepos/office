@@ -2,20 +2,20 @@
 <OfficeApp xmlns="http://schemas.microsoft.com/office/appforoffice/1.1"
            xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
            xmlns:bt="http://schemas.microsoft.com/office/officeappbasictypes/1.0"
-           xmlns:ov="http://schemas.microsoft.com/office/taskpaneappversionoverrides"
            xsi:type="TaskPaneApp">
-
-  <!-- CHANGE THIS TO A NEW GUID -->
   <Id>a0341c6f-ae51-4530-b790-a145e04333ea</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.0.1.0</Version>
   <ProviderName>therepos</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Excel Tools"/>
   <Description DefaultValue="Formatting helpers for Excel"/>
+  <IconUrl DefaultValue="https://therepos.github.io/office/excelJS/icons/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://therepos.github.io/office/excelJS/icons/icon-80.png"/>
+  <SupportUrl DefaultValue="https://therepos.github.io/office/excelJS/"/>
 
-  <Hosts>
-    <Host Name="Workbook"/>
-  </Hosts>
+  <AppDomains><AppDomain>https://therepos.github.io</AppDomain></AppDomains>
+
+  <Hosts><Host Name="Workbook"/></Hosts>
 
   <DefaultSettings>
     <SourceLocation DefaultValue="https://therepos.github.io/office/excelJS/taskpane.html"/>
@@ -23,80 +23,86 @@
 
   <Permissions>ReadWriteDocument</Permissions>
 
-  <VersionOverrides xsi:type="ov:VersionOverrides" Version="1.0">
+  <VersionOverrides xmlns="http://schemas.microsoft.com/office/taskpaneappversionoverrides" xsi:type="VersionOverridesV1_0">
     <Hosts>
       <Host xsi:type="Workbook">
         <DesktopFormFactor>
-          <!-- Required host page for Ribbon commands -->
+          <!-- Page that holds the functions of the ribbon buttons -->
           <FunctionFile resid="commandsHtml"/>
 
-          <!-- RIBBON: custom tab with two buttons -->
+          <!-- The Excel Tools tab. The order of the elements matters: groups first, the tab's label last -->
           <ExtensionPoint xsi:type="PrimaryCommandSurface">
             <CustomTab id="Tab.ExcelTools">
-              <Label resid="tabLabel"/>
               <Group id="Grp.Formatting">
                 <Label resid="grpLabel"/>
-
-                <Control xsi:type="Button" id="Btn.Arial8">
-                  <Label resid="btnArial8Label"/>
-                  <Supertip>
-                    <Title resid="btnArial8Label"/>
-                    <Description resid="btnArial8Desc"/>
-                  </Supertip>
-                  <Action xsi:type="ExecuteFunction">
-                    <FunctionName>setWorkbookArial8</FunctionName>
-                  </Action>
-                </Control>
-
-                <Control xsi:type="Button" id="Btn.GridOff">
-                  <Label resid="btnGridOffLabel"/>
-                  <Supertip>
-                    <Title resid="btnGridOffLabel"/>
-                    <Description resid="btnGridOffDesc"/>
-                  </Supertip>
-                  <Action xsi:type="ExecuteFunction">
-                    <FunctionName>hideGridlinesAll</FunctionName>
-                  </Action>
-                </Control>
-
+                <Icon>
+                  <bt:Image size="16" resid="icon16"/>
+                  <bt:Image size="32" resid="icon32"/>
+                  <bt:Image size="80" resid="icon80"/>
+                </Icon>
+                  <Control xsi:type="Button" id="Btn.Arial8">
+                    <Label resid="btnArial8Label"/>
+                    <Supertip>
+                      <Title resid="btnArial8Label"/>
+                      <Description resid="btnArial8Desc"/>
+                    </Supertip>
+                    <Icon>
+                      <bt:Image size="16" resid="icon16"/>
+                      <bt:Image size="32" resid="icon32"/>
+                      <bt:Image size="80" resid="icon80"/>
+                    </Icon>
+                    <Action xsi:type="ExecuteFunction">
+                      <FunctionName>setWorkbookArial8</FunctionName>
+                    </Action>
+                  </Control>
+                  <Control xsi:type="Button" id="Btn.GridOff">
+                    <Label resid="btnGridOffLabel"/>
+                    <Supertip>
+                      <Title resid="btnGridOffLabel"/>
+                      <Description resid="btnGridOffDesc"/>
+                    </Supertip>
+                    <Icon>
+                      <bt:Image size="16" resid="icon16"/>
+                      <bt:Image size="32" resid="icon32"/>
+                      <bt:Image size="80" resid="icon80"/>
+                    </Icon>
+                    <Action xsi:type="ExecuteFunction">
+                      <FunctionName>hideGridlinesAll</FunctionName>
+                    </Action>
+                  </Control>
+                  <Control xsi:type="Button" id="Btn.OpenPane">
+                    <Label resid="openPaneLabel"/>
+                    <Supertip>
+                      <Title resid="openPaneLabel"/>
+                      <Description resid="openPaneDesc"/>
+                    </Supertip>
+                    <Icon>
+                      <bt:Image size="16" resid="icon16"/>
+                      <bt:Image size="32" resid="icon32"/>
+                      <bt:Image size="80" resid="icon80"/>
+                    </Icon>
+                    <Action xsi:type="ShowTaskpane">
+                      <SourceLocation resid="taskpaneHtml"/>
+                    </Action>
+                  </Control>
               </Group>
+              <Label resid="tabLabel"/>
             </CustomTab>
           </ExtensionPoint>
-
-          <!-- (Optional) HOME tab taskpane launcher -->
-          <ExtensionPoint xsi:type="TaskpaneButton">
-            <OfficeTab id="TabHome">
-              <Group id="Grp.ExcelPane">
-                <Label resid="grpLabel"/>
-                <Control xsi:type="Button" id="Btn.OpenPane">
-                  <Label resid="openPaneLabel"/>
-                  <Icon>
-                    <bt:Image size="16" resid="icon16"/>
-                    <bt:Image size="32" resid="icon32"/>
-                  </Icon>
-                  <Action xsi:type="ShowTaskpane">
-                    <SourceLocation resid="taskpaneHtml"/>
-                  </Action>
-                </Control>
-              </Group>
-            </OfficeTab>
-          </ExtensionPoint>
-
         </DesktopFormFactor>
       </Host>
     </Hosts>
 
     <Resources>
-      <bt:Urls>
-        <bt:Url id="commandsHtml" DefaultValue="https://therepos.github.io/office/excelJS/commands.html"/>
-        <bt:Url id="taskpaneHtml"  DefaultValue="https://therepos.github.io/office/excelJS/taskpane.html"/>
-      </bt:Urls>
-
       <bt:Images>
         <bt:Image id="icon16" DefaultValue="https://therepos.github.io/office/excelJS/icons/icon-16.png"/>
         <bt:Image id="icon32" DefaultValue="https://therepos.github.io/office/excelJS/icons/icon-32.png"/>
+        <bt:Image id="icon80" DefaultValue="https://therepos.github.io/office/excelJS/icons/icon-80.png"/>
       </bt:Images>
-
+      <bt:Urls>
+        <bt:Url id="commandsHtml" DefaultValue="https://therepos.github.io/office/excelJS/commands.html"/>
+        <bt:Url id="taskpaneHtml" DefaultValue="https://therepos.github.io/office/excelJS/taskpane.html"/>
+      </bt:Urls>
       <bt:ShortStrings>
         <bt:String id="tabLabel" DefaultValue="Excel Tools"/>
         <bt:String id="grpLabel" DefaultValue="Formatting"/>
@@ -104,10 +110,10 @@
         <bt:String id="btnGridOffLabel" DefaultValue="Hide Gridlines"/>
         <bt:String id="openPaneLabel" DefaultValue="Open Tools"/>
       </bt:ShortStrings>
-
       <bt:LongStrings>
         <bt:String id="btnArial8Desc" DefaultValue="Set all used cells in the workbook to Arial size 8."/>
         <bt:String id="btnGridOffDesc" DefaultValue="Hide worksheet gridlines on all sheets."/>
+        <bt:String id="openPaneDesc" DefaultValue="Open the task pane with the same tools."/>
       </bt:LongStrings>
     </Resources>
   </VersionOverrides>
