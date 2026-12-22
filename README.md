@@ -6,7 +6,8 @@ unzip it and double-click `officeUIsetup.cmd`. Pick an add-in, or all of them.
 - **excelUI** - Excel.
 - **wordUI** - Word.
 - **deckUI** - PowerPoint.
-- [officejs](officejs/README.md) - Outlook and Excel on the web, installed on its own.
+- [outlookJS](outlookJS/README.md) - Outlook on the web, installed on its own.
+- [excelJS](excelJS/README.md) - Excel on the web, installed on its own.
 
 ## Structure
 
@@ -19,7 +20,8 @@ office
 │       └── <pack>
 ├── wordUI
 ├── deckUI
-├── officejs
+├── outlookJS
+├── excelJS
 └── scripts
     ├── build.sh
     ├── vbabuild.py
@@ -35,7 +37,7 @@ office
 - **excelUI**, **wordUI**, **deckUI** - one add-in each: its modules (`.bas`, `.cls`), its ribbon
    (`<name>.xml`) and its shell.
 - **packs** - optional features of excelUI for one entity or project, such as `EY`.
-- **officejs** - the web add-ins.
+- **outlookJS**, **excelJS** - the web add-ins. They run from a web page, so they are not in the releases.
 - **build.sh** - builds and seals every add-in and pack, with the two scripts below.
 - **vbabuild.py** - builds the add-in from the modules, the ribbon and the shell. No Office needed.
 - **vbaseal.py** - seals the built add-in so the VBA editor cannot open its code.
@@ -100,5 +102,6 @@ irm https://raw.githubusercontent.com/therepos/office/main/scripts/compile-check
 
 ## References
 
-- [officejs](officejs/README.md)
+- [outlookJS](outlookJS/README.md)
+- [excelJS](excelJS/README.md)
 - [Office RibbonX Editor](https://github.com/fernandreu/office-ribbonx-editor)

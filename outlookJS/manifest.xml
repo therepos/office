@@ -10,9 +10,9 @@
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="OfficeJS Tools"/>
   <Description DefaultValue="Outlook add-in with formatting tools."/>
-  <IconUrl DefaultValue="https://therepos.github.io/office/officejs/assets/outlook/icon-32.png"/>
-  <HighResolutionIconUrl DefaultValue="https://therepos.github.io/office/officejs/assets/outlook/icon-80.png"/>
-  <SupportUrl DefaultValue="https://therepos.github.io/office/officejs/"/>
+  <IconUrl DefaultValue="https://therepos.github.io/office/outlookJS/icons/icon-32.png"/>
+  <HighResolutionIconUrl DefaultValue="https://therepos.github.io/office/outlookJS/icons/icon-80.png"/>
+  <SupportUrl DefaultValue="https://therepos.github.io/office/outlookJS/"/>
 
   <AppDomains><AppDomain>https://therepos.github.io</AppDomain></AppDomains>
 
@@ -23,7 +23,7 @@
   <FormSettings>
     <Form xsi:type="ItemRead">
       <DesktopSettings>
-        <SourceLocation DefaultValue="https://therepos.github.io/office/officejs/src/outlook/blank.html"/>
+        <SourceLocation DefaultValue="https://therepos.github.io/office/outlookJS/blank.html"/>
         <RequestedHeight>250</RequestedHeight>
       </DesktopSettings>
     </Form>
@@ -69,13 +69,13 @@
 
       <Resources>
         <bt:Images>
-          <bt:Image id="icon16" DefaultValue="https://therepos.github.io/office/officejs/assets/outlook/icon-16.png"/>
-          <bt:Image id="icon32" DefaultValue="https://therepos.github.io/office/officejs/assets/outlook/icon-32.png"/>
-          <bt:Image id="icon80" DefaultValue="https://therepos.github.io/office/officejs/assets/outlook/icon-80.png"/>
+          <bt:Image id="icon16" DefaultValue="https://therepos.github.io/office/outlookJS/icons/icon-16.png"/>
+          <bt:Image id="icon32" DefaultValue="https://therepos.github.io/office/outlookJS/icons/icon-32.png"/>
+          <bt:Image id="icon80" DefaultValue="https://therepos.github.io/office/outlookJS/icons/icon-80.png"/>
         </bt:Images>
         <bt:Urls>
           <!-- STABLE url (no version); page self-busts cache when loading JS -->
-          <bt:Url id="taskPaneUrl" DefaultValue="https://therepos.github.io/office/officejs/src/outlook/taskpane.html"/>
+          <bt:Url id="taskPaneUrl" DefaultValue="https://therepos.github.io/office/outlookJS/taskpane.html"/>
         </bt:Urls>
         <bt:ShortStrings>
           <bt:String id="grpLabel" DefaultValue="Tools"/>
