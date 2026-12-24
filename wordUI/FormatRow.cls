@@ -9,131 +9,125 @@ Option Explicit
 
 ' =============================================================================
 ' CLASS: FormatRow
-' Purpose: One row of CustomiseForm: the choices for one part of the document.
+' Purpose: One row of CustomiseForm: the size, font and line spacing of one part.
 '          The first choice of every list is Keep, which leaves that setting alone.
 ' =============================================================================
 
-Private Const SIZE_MIN As Long = -5
-Private Const SIZE_MAX As Long = 10
+Private Const COL_SIZE As Long = 0
+Private Const COL_FONT As Long = 1
+Private Const COL_GAP As Long = 2
 
-Private WithEvents m_less As MSForms.CommandButton
-Private WithEvents m_more As MSForms.CommandButton
-Private m_size As Object
-Private m_font As Object
-Private m_gap As Object
-Private m_blue As Object
-Private m_delta As Long
-Private m_available As Boolean
+Private WithEvents m_size As MSForms.ComboBox
+Private WithEvents m_font As MSForms.ComboBox
+Private WithEvents m_gap As MSForms.ComboBox
+Private m_form As Object
+Private m_pick(0 To 2) As Long          ' the choice in each list, also while its column is unticked
+Private m_values(0 To 2) As Variant     ' what each choice is in the saved text
+Private m_filling As Boolean
 
-Public Sub Build(frm As Object, title As String, note As String, ByVal y As Single, ByVal available As Boolean)
+Public Sub Build(frm As Object, title As String, note As String, ByVal y As Single, ByVal isHeadings As Boolean)
     Dim c As Object
-    Dim item As Variant
 
-    m_available = available
+    Set m_form = frm
+    If isHeadings Then
+        m_values(COL_SIZE) = Array("", "16/13/11", "14/12/11", "18/14/12")
+    Else
+        m_values(COL_SIZE) = Array("", "7", "8", "9", "10", "11", "12")
+    End If
+    m_values(COL_FONT) = Array("", "Arial", "EYInterstate Light", "Times New Roman", "Calibri")
+    m_values(COL_GAP) = Array("", "1", "1.15", "1.5")
 
-    Set c = AddFormControl(frm, "Label", 12, y, 112, 13)
+    Set c = AddFormControl(frm, "Label", 12, IIf(Len(note) > 0, y, y + 5), 146, 13)
     c.Caption = title
     c.Font.Bold = True
-    c.Enabled = available
-    Set c = AddFormControl(frm, "Label", 12, y + 13, 112, 13)
-    c.Caption = IIf(available, note, "None in this document")
-    c.ForeColor = RGB(96, 96, 96)
-
-    Set c = AddFormControl(frm, "CommandButton", 128, y + 2, 22, 20)
-    c.Caption = "-"
-    c.ControlTipText = title & ": 1 pt smaller"
-    c.Enabled = available
-    Set m_less = c
-    Set m_size = AddFormControl(frm, "Label", 150, y + 6, 44, 13)
-    m_size.TextAlign = 2            ' centred
-    m_size.Enabled = available
-    Set c = AddFormControl(frm, "CommandButton", 194, y + 2, 22, 20)
-    c.Caption = "+"
-    c.ControlTipText = title & ": 1 pt bigger"
-    c.Enabled = available
-    Set m_more = c
-
-    Set m_font = AddFormControl(frm, "ComboBox", 228, y + 3, 120, 18)
-    For Each item In Array("Keep", "Arial", "EYInterstate Light", "Times New Roman", "Calibri")
-        m_font.AddItem item
-    Next item
-    Set m_gap = AddFormControl(frm, "ComboBox", 358, y + 3, 76, 18)
-    For Each item In Array("Keep", "Single", "1.15 lines", "1.5 lines")
-        m_gap.AddItem item
-    Next item
-    For Each item In Array(m_font, m_gap)
-        item.Style = 2              ' a choice from the list only
-        item.Enabled = available
-    Next item
-
-    Set m_blue = AddFormControl(frm, "CheckBox", 466, y + 3, 18, 18)
-    m_blue.Caption = ""
-    m_blue.ControlTipText = title & ": blue text to black"
-    m_blue.Enabled = available
-
-    KeepAll
-End Sub
-
-Public Sub KeepAll()
-    SetDelta 0
-    m_font.ListIndex = 0
-    m_gap.ListIndex = 0
-    m_blue.Value = False
-End Sub
-
-' The choices of last time, kept as "font|spacing|blue". The size always starts at Keep, or
-' the text would grow again with every Apply.
-Public Property Get Saved() As String
-    Saved = m_font.ListIndex & "|" & m_gap.ListIndex & "|" & IIf(m_blue.Value, 1, 0)
-End Property
-
-Public Property Let Saved(ByVal choices As String)
-    Dim v As Variant
-    v = Split(choices, "|")
-    If UBound(v) <> 2 Then Exit Property
-    If Val(v(0)) > 0 And Val(v(0)) < m_font.ListCount Then m_font.ListIndex = Val(v(0))
-    If Val(v(1)) > 0 And Val(v(1)) < m_gap.ListCount Then m_gap.ListIndex = Val(v(1))
-    m_blue.Value = (Val(v(2)) = 1)
-End Property
-
-' True when there is something to change in this part
-Public Property Get HasChoice() As Boolean
-    HasChoice = m_available And (m_delta <> 0 Or m_font.ListIndex > 0 Or m_gap.ListIndex > 0 Or m_blue.Value)
-End Property
-
-' Points to add to every size, 0 to keep it
-Public Property Get SizeDelta() As Long
-    SizeDelta = m_delta
-End Property
-
-' "" to keep the font
-Public Property Get FontName() As String
-    If m_font.ListIndex > 0 Then FontName = m_font.List(m_font.ListIndex)
-End Property
-
-' 0 to keep, 1 single, 2 for 1.15 lines, 3 for 1.5 lines
-Public Property Get Spacing() As Long
-    Spacing = m_gap.ListIndex
-End Property
-
-Public Property Get BlueToBlack() As Boolean
-    BlueToBlack = m_blue.Value
-End Property
-
-Private Sub m_less_Click()
-    SetDelta m_delta - 1
-End Sub
-
-Private Sub m_more_Click()
-    SetDelta m_delta + 1
-End Sub
-
-Private Sub SetDelta(ByVal points As Long)
-    If points < SIZE_MIN Or points > SIZE_MAX Then Exit Sub
-    m_delta = points
-    If points = 0 Then
-        m_size.Caption = "Keep"
-    Else
-        m_size.Caption = Format$(points, "+0;-0") & " pt"
+    If Len(note) > 0 Then
+        Set c = AddFormControl(frm, "Label", 12, y + 12, 146, 13)
+        c.Caption = note
+        c.ForeColor = RGB(96, 96, 96)
     End If
+
+    m_filling = True
+    Set m_size = AddList(title & ": size", 164, y, 88, COL_SIZE)
+    Set m_font = AddList(title & ": font", 262, y, 118, COL_FONT)
+    Set m_gap = AddList(title & ": line spacing", 390, y, 78, COL_GAP)
+    m_filling = False
+End Sub
+
+Private Function AddList(tip As String, ByVal x As Single, ByVal y As Single, ByVal w As Single, ByVal col As Long) As Object
+    Dim c As Object
+    Dim i As Long
+
+    Set c = AddFormControl(m_form, "ComboBox", x, y + 2, w, 18)
+    c.AddItem "Keep"
+    For i = 1 To UBound(m_values(col))
+        Select Case col
+            Case COL_SIZE
+                c.AddItem Replace(m_values(col)(i), "/", " / ") & " pt"
+            Case COL_FONT
+                c.AddItem m_values(col)(i)
+            Case COL_GAP
+                c.AddItem IIf(i = 1, "Single", m_values(col)(i) & " lines")
+        End Select
+    Next i
+    c.Style = 2                     ' a choice from the list only
+    c.ListIndex = 0
+    c.ControlTipText = tip
+    Set AddList = c
+End Function
+
+' "size|font|spacing"; an empty one is Keep
+Public Property Get Choices() As String
+    Choices = m_values(COL_SIZE)(m_pick(COL_SIZE)) & "|" & m_values(COL_FONT)(m_pick(COL_FONT)) & "|" & _
+              m_values(COL_GAP)(m_pick(COL_GAP))
+End Property
+
+' Display shows them afterwards
+Public Property Let Choices(ByVal saved As String)
+    Dim v As Variant
+    Dim col As Long, i As Long
+
+    v = Split(saved, "|")
+    For col = 0 To 2
+        m_pick(col) = 0
+        For i = 1 To UBound(m_values(col))
+            If m_values(col)(i) = v(col) Then m_pick(col) = i
+        Next i
+    Next col
+End Property
+
+' A column that is not used shows Keep, and gets its choice back when it is ticked again
+Public Sub Display(ByVal useSize As Boolean, ByVal useFont As Boolean, ByVal useGap As Boolean)
+    m_filling = True
+    ShowList m_size, useSize, m_pick(COL_SIZE)
+    ShowList m_font, useFont, m_pick(COL_FONT)
+    ShowList m_gap, useGap, m_pick(COL_GAP)
+    m_filling = False
+End Sub
+
+Private Sub ShowList(list As Object, ByVal used As Boolean, ByVal pick As Long)
+    list.ListIndex = IIf(used, pick, 0)
+    list.Enabled = used
+End Sub
+
+Public Property Get FontIndex() As Long
+    FontIndex = m_font.ListIndex
+End Property
+
+Public Sub SelectFont(ByVal index As Long)
+    m_pick(COL_FONT) = index
+    m_font.ListIndex = index
+End Sub
+
+Private Sub m_size_Change()
+    If Not m_filling Then m_pick(COL_SIZE) = m_size.ListIndex
+End Sub
+
+Private Sub m_font_Change()
+    If m_filling Then Exit Sub
+    m_pick(COL_FONT) = m_font.ListIndex
+    m_form.ShowAllFonts
+End Sub
+
+Private Sub m_gap_Change()
+    If Not m_filling Then m_pick(COL_GAP) = m_gap.ListIndex
 End Sub

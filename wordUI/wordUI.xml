@@ -14,21 +14,14 @@
 					</menu>
 				</group>
 				<group id="t1g2" label="Document">
-					<button id="t1g2b00" size="large" label="Customise" tag="DocCustomise" onAction="RunByName" imageMso="PropertySheet" screentip="Customise document" supertip="Set the size, font, line spacing and blue text of the body, headers and footers, footnotes and text boxes in one form."/>
-					<button id="t1g2b02" size="normal" tag="DocFontSizeIncrease" onAction="RunByName" imageMso="OutlineMoveUp" screentip="Increase font size" supertip="Every text in the document, 1 pt bigger."/>
-					<button id="t1g2b01" size="normal" tag="DocFontSizeDecrease" onAction="RunByName" imageMso="OutlineMoveDown" screentip="Decrease font size" supertip="Every text in the document, 1 pt smaller."/>
-					<menu id="t1g2m02" size="large" label="Quick Format" imageMso="FormatPainter" screentip="Quick format" supertip="One setting for the whole document.">
-						<menuSeparator id="t1g2m02s01" title="Font"/>
-						<button id="t1g2m02b01" label="Arial" tag="RunPresetFontArial" onAction="RunByName"/>
-						<button id="t1g2m02b02" label="EYInterstate Light" tag="RunPresetFontEY" onAction="RunByName"/>
-						<button id="t1g2m02b03" label="Times New Roman" tag="RunPresetFontTimes" onAction="RunByName"/>
-						<button id="t1g2m02b04" label="Calibri" tag="RunPresetFontCalibri" onAction="RunByName"/>
-						<menuSeparator id="t1g2m02s02" title="Layout"/>
-						<button id="t1g2m02b05" label="All Single Spacing" tag="DocSpacingSingle" onAction="RunByName" imageMso="ParagraphDialog"/>
-						<button id="t1g2m02b06" label="All Table Margins" tag="DocTableMargin" onAction="RunByName" imageMso="GridSettings"/>
-						<menuSeparator id="t1g2m02s03" title="Colour"/>
-						<button id="t1g2m02b07" label="Blue to Black" tag="DocFontBlueToBlack" onAction="RunByName" imageMso="FontColorPicker"/>
-					</menu>
+					<splitButton id="t1g2sb01" size="large">
+						<button id="t1g2sb01b00" label="Apply Format" tag="DocApplyFormat" onAction="RunByName" imageMso="FormatPainter" screentip="Apply format" supertip="Corrects the whole document to your saved format. What is already right stays as it is."/>
+						<menu id="t1g2sb01menu">
+							<button id="t1g2sb01b01" label="Apply format" tag="DocApplyFormat" onAction="RunByName" imageMso="FormatPainter"/>
+							<button id="t1g2sb01b02" label="Customise format..." tag="DocCustomise" onAction="RunByName" imageMso="PropertySheet"/>
+						</menu>
+					</splitButton>
+					<button id="t1g2b06" size="large" label="Blue to Black" tag="DocFontBlueToBlack" onAction="RunByName" imageMso="FontColorPicker" screentip="Blue to black" supertip="Turns all blue text in the document black."/>
 					<button id="t1g2b04" size="large" label="US to UK" tag="ConvertUStoUK" onAction="RunByName" imageMso="SpellingMenu"/>
 					<button id="t1g2b07" size="large" label="Delete Section" tag="DocDeleteSection" onAction="RunByName" imageMso="CoverPageRemove" screentip="Delete section" supertip="Deletes sections, or only their section breaks. The other sections keep their own header, footer and page layout."/>
 					<menu id="t1g2m01" size="large" label="Reset" imageMso="Refresh">

@@ -9,7 +9,7 @@ Option Explicit
 '   - SelSumColumn / SelAverageColumn / SelCountColumn
 '   - SelTableBorder
 '   - SelTableMargin
-'   - DocTableMargin
+'   - SetTableMargins, for Apply Format
 ' =============================================================================
 
 
@@ -226,21 +226,21 @@ End Sub
 
 ' ===== MARGINS — ALL TABLES IN DOCUMENT ======================================
 
-Sub DocTableMargin()
+' The standard margins of one table. True when they were different.
+Public Function SetTableMargins(tbl As Table) As Boolean
 
-    Dim tbl As Table
+    Dim high As Single, wide As Single
 
-    Application.ScreenUpdating = False
+    high = CentimetersToPoints(0.1)
+    wide = CentimetersToPoints(0.19)
+    With tbl
+        If Abs(.TopPadding - high) < 0.1 And Abs(.BottomPadding - high) < 0.1 And _
+           Abs(.LeftPadding - wide) < 0.1 And Abs(.RightPadding - wide) < 0.1 Then Exit Function
+        .TopPadding = high
+        .BottomPadding = high
+        .LeftPadding = wide
+        .RightPadding = wide
+    End With
+    SetTableMargins = True
 
-    For Each tbl In ActiveDocument.Tables
-        With tbl
-            .TopPadding = CentimetersToPoints(0.1)
-            .BottomPadding = CentimetersToPoints(0.1)
-            .LeftPadding = CentimetersToPoints(0.19)
-            .RightPadding = CentimetersToPoints(0.19)
-        End With
-    Next tbl
-
-    Application.ScreenUpdating = True
-
-End Sub
+End Function

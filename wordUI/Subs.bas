@@ -6,12 +6,9 @@ Option Explicit
 '          (body text, text boxes, headers, footers, etc.)
 '
 ' Contents:
-'   - DocFontSizeDecrease / DocFontSizeIncrease
 '   - DocFontBlueToBlack
-'   - DocSpacingSingle / SelSpacingSingle
+'   - SelSpacingSingle
 '   - SelListAlphaRoman
-'   - RunPresetFontArial / RunPresetFontEY / RunPresetFontTimes /
-'     RunPresetFontCalibri
 '   - SelFormatNumDecimal / SelFormatNumNoDecimal / SelFormatNumDollar /
 '     SelFormatNumRepeat
 '   - SelFormatDateShort / SelFormatDateLong / SelFormatDateRepeat
@@ -24,58 +21,6 @@ Public Const PART_BODY As Long = 0
 Public Const PART_HEADERS As Long = 1       ' and footers, and the text boxes in them
 Public Const PART_NOTES As Long = 2         ' footnotes and endnotes
 Public Const PART_BOXES As Long = 3
-
-
-' ===== FONT SIZE =============================================================
-
-Sub DocFontSizeDecrease()
-    StepDocFontSize -1
-End Sub
-
-Sub DocFontSizeIncrease()
-    StepDocFontSize 1
-End Sub
-
-Private Sub StepDocFontSize(ByVal delta As Single)
-    Dim story As Variant
-
-    Application.ScreenUpdating = False
-    Application.UndoRecord.StartCustomRecord "Font size"
-    For Each story In DocStories(True)
-        StepFontSize story, delta, 0
-    Next story
-    Application.UndoRecord.EndCustomRecord
-    Application.ScreenUpdating = True
-End Sub
-
-' Text of one size changes in one go. Mixed sizes are split: paragraphs, then words, then characters.
-Public Sub StepFontSize(ByVal rng As Range, ByVal delta As Single, ByVal level As Long)
-    Dim para As Paragraph
-    Dim part As Range
-    Dim newSize As Single
-
-    If rng.Font.Size <> wdUndefined Then
-        newSize = rng.Font.Size + delta
-        If newSize >= 1 And newSize <= 1638 Then rng.Font.Size = newSize
-        Exit Sub
-    End If
-
-    Select Case level
-        Case 0
-            For Each para In rng.Paragraphs
-                StepFontSize para.Range, delta, 1
-            Next para
-        Case 1
-            For Each part In rng.Words
-                StepFontSize part, delta, 2
-            Next part
-        Case 2
-            For Each part In rng.Characters
-                StepFontSize part, delta, 3
-            Next part
-    End Select
-End Sub
-
 
 
 ' ===== FONT COLOUR ===========================================================
@@ -113,7 +58,7 @@ CleanUp:
 
 End Sub
 
-Public Function BlueToBlackInRange(ByVal rng As Range, ByRef themeBlue() As Boolean) As Long
+Private Function BlueToBlackInRange(ByVal rng As Range, ByRef themeBlue() As Boolean) As Long
 
     Dim w As Range
     Dim ch As Range
@@ -166,7 +111,7 @@ Private Function BlueToBlackByPosition(ByVal ch As Range, ByRef themeBlue() As B
 End Function
 
 ' Marks which of the document's theme colours (by WdThemeColorIndex) are blue.
-Public Sub LoadThemeBlues(ByVal doc As Document, ByRef themeBlue() As Boolean)
+Private Sub LoadThemeBlues(ByVal doc As Document, ByRef themeBlue() As Boolean)
     Dim i As Long
     Dim slot As Long
 
@@ -241,37 +186,25 @@ End Function
 
 ' ===== SPACING ===============================================================
 
-Sub DocSpacingSingle()
-
-    Dim story As Variant
-
-    Application.ScreenUpdating = False
-    Application.UndoRecord.StartCustomRecord "Single spacing"
-    For Each story In DocStories(False)
-        SetSingleSpacing story.ParagraphFormat
-    Next story
-    Application.UndoRecord.EndCustomRecord
-    Application.ScreenUpdating = True
-
-End Sub
-
 ' The selected paragraphs, or the one the cursor is in
 Sub SelSpacingSingle()
     Application.UndoRecord.StartCustomRecord "Single spacing"
-    SetSingleSpacing Selection.ParagraphFormat
+    RemoveGaps Selection.ParagraphFormat
+    Selection.ParagraphFormat.LineSpacingRule = wdLineSpaceSingle
     Application.UndoRecord.EndCustomRecord
 End Sub
 
-' Single line spacing and no gaps between the paragraphs
-Private Sub SetSingleSpacing(ByVal pf As ParagraphFormat)
+' No space before or after the paragraphs. True when there was some.
+Public Function RemoveGaps(ByVal pf As ParagraphFormat) As Boolean
     With pf
+        If .SpaceBeforeAuto = False And .SpaceBefore = 0 And .SpaceAfterAuto = False And .SpaceAfter = 0 Then Exit Function
         .SpaceBeforeAuto = False
         .SpaceBefore = 0
         .SpaceAfterAuto = False
         .SpaceAfter = 0
-        .LineSpacingRule = wdLineSpaceSingle
     End With
-End Sub
+    RemoveGaps = True
+End Function
 
 
 
@@ -336,40 +269,6 @@ Sub SelListAlphaRoman()
         ApplyTo:=wdListApplyToSelection, _
         DefaultListBehavior:=wdWord10ListBehavior, _
         ApplyLevel:=startLevel
-
-End Sub
-
-
-' ===== FONT PRESET ===========================================================
-
-Public Sub RunPresetFontArial()
-    ApplyFontToDocument "Arial"
-End Sub
-
-Public Sub RunPresetFontEY()
-    ApplyFontToDocument "EYInterstate Light"
-End Sub
-
-Public Sub RunPresetFontTimes()
-    ApplyFontToDocument "Times New Roman"
-End Sub
-
-Public Sub RunPresetFontCalibri()
-    ApplyFontToDocument "Calibri"
-End Sub
-
-Private Sub ApplyFontToDocument(f As String)
-
-    Dim story As Variant
-
-    Application.ScreenUpdating = False
-
-    For Each story In DocStories(True)
-        story.Font.Name = f
-    Next story
-
-    Application.ScreenUpdating = True
-    MsgBox "Font applied: " & f, vbInformation, "Font"
 
 End Sub
 

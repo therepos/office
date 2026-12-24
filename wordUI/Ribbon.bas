@@ -12,8 +12,8 @@ Public Sub RunByName(control As IRibbonControl)
 
     macro = control.Tag
     If Len(macro) = 0 Then macro = control.ID
-    If ConvertIsRunning() Then
-        MsgBox "US to UK is still running. Please wait for its final message.", vbInformation, "WordUI"
+    If ConvertIsRunning() Or FormatIsRunning() Then
+        MsgBox "WordUI is still working on the document. Please wait for its final message.", vbInformation, "WordUI"
         Exit Sub
     End If
     If Documents.Count = 0 Then
