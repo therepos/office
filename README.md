@@ -34,7 +34,7 @@ office
 
 - **workflows** - on every change to `main`, GitHub builds the add-ins, publishes them as one release and
    deletes merged branches. The newest 2 releases stay. Other branches get a build check only.
-- **excelUI**, **wordUI**, **deckUI** - one add-in each: its modules (`.bas`, `.cls`), its ribbon
+- **excelUI**, **wordUI**, **deckUI** - one add-in each: its modules (`.bas`, `.cls`, `.frm`), its ribbon
    (`<name>.xml`) and its shell.
 - **packs** - optional features of excelUI for one entity or project, such as `EY`.
 - **outlookJS**, **excelJS** - the web add-ins. They run from a web page, so they are not in the releases.
@@ -72,12 +72,12 @@ officeUIsetup.cmd
 
 ```
 <add-in>
-├── *.bas, *.cls
+├── *.bas, *.cls, *.frm
 ├── <add-in>.xml
 └── <add-in>.xlam, .dotm, .ppam
 ```
 
-- **`*.bas`, `*.cls`** - the code. Edit and merge to `main`. Nothing is built by hand.
+- **`*.bas`, `*.cls`, `*.frm`** - the code. A form (`.frm`) adds its controls in code. Edit and merge to `main`. Nothing is built by hand.
 - **`<add-in>.xml`** - the ribbon. A button runs the macro named in its `tag`. A button without its
    macro stops the build.
 - **`.xlam`, `.dotm`, `.ppam`** - the shell the build starts from. Its own code is ignored, so it

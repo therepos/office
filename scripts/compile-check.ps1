@@ -1,5 +1,5 @@
 # Compile check for the add-ins in this repository. Run it on a Windows PC that has Office.
-# It downloads the sources of a branch, loads every .bas/.cls of an add-in into a throwaway copy
+# It downloads the sources of a branch, loads every .bas/.cls/.frm of an add-in into a throwaway copy
 # of it, runs the VBA editor's "Compile VBAProject" and reports PASS or the failing line.
 # Nothing is saved, installed or changed; the copy is deleted afterwards.
 #
@@ -38,24 +38,27 @@ param(
 
     $procNames = @{ Excel = "EXCEL"; Word = "WINWORD"; PowerPoint = "POWERPNT" }
     if ($env:CI -eq "true") { $Unattended = $true }
-    $ctStd = 1; $ctClass = 2; $ctDocument = 100
+    $ctStd = 1; $ctClass = 2; $ctForm = 3; $ctDocument = 100
 
     function Read-Modules($dir) {
-        $files = @(Get-ChildItem -Path $dir -File | Where-Object { $_.Extension -ieq ".bas" -or $_.Extension -ieq ".cls" } | Sort-Object Name)
-        if ($files.Count -eq 0) { throw "No .bas/.cls files in $dir" }
+        $files = @(Get-ChildItem -Path $dir -File | Where-Object { ".bas", ".cls", ".frm" -contains $_.Extension } | Sort-Object Name)
+        if ($files.Count -eq 0) { throw "No .bas/.cls/.frm files in $dir" }
         $mods = @()
         foreach ($f in $files) {
             $text = [IO.File]::ReadAllText($f.FullName, (New-Object Text.UTF8Encoding($false)))
             $name = [regex]::Match($text, '(?m)^Attribute\s+VB_Name\s*=\s*"([^"]+)"').Groups[1].Value
             if (-not $name) { $name = $f.BaseName -replace '\W', '' }
-            if ($text -match '(?m)^Attribute\s+VB_Base') { $kind = "doc" }
+            if ($f.Extension -ieq ".frm") { $kind = "form" }
+            elseif ($text -match '(?m)^Attribute\s+VB_Base') { $kind = "doc" }
             elseif ($f.Extension -ieq ".cls") { $kind = "class" }
             else { $kind = "std" }
             $all = @($text -split "`r`n|`n|`r")
-            $keep = @($all | Where-Object { $_ -notmatch '^Attribute VB_' })
+            $first = 0                                   # a form's code starts after its header
+            if ($kind -eq "form") { while ($all[$first] -notmatch '^Attribute VB_') { $first++ } }
+            $keep = @($all | Select-Object -Skip $first | Where-Object { $_ -notmatch '^Attribute VB_' })
             $mods += New-Object psobject -Property @{
                 Name = $name; Kind = $kind; File = $f.Name
-                Offset = ($all.Count - $keep.Count)      # Attribute lines the editor does not show
+                Offset = ($all.Count - $keep.Count)      # header and Attribute lines the editor does not show
                 Code = (($keep -join "`r`n").TrimEnd())
             }
         }
@@ -100,7 +103,7 @@ param(
             foreach ($m in $mods) { $want[$m.Name] = $true }
             $stale = @()
             foreach ($c in $proj.VBComponents) {
-                if (($c.Type -eq $ctStd -or $c.Type -eq $ctClass) -and -not $want.ContainsKey($c.Name)) { $stale += $c }
+                if (($ctStd, $ctClass, $ctForm -contains $c.Type) -and -not $want.ContainsKey($c.Name)) { $stale += $c }
             }
             foreach ($c in $stale) { $proj.VBComponents.Remove($c) }
             foreach ($m in $mods) {
@@ -109,7 +112,7 @@ param(
                 if ($m.Kind -eq "doc") {
                     if (-not $comp -or $comp.Type -ne $ctDocument) { throw "Document module '$($m.Name)' ($($m.File)) is not in $($t.Shell)." }
                 } else {
-                    if ($m.Kind -eq "class") { $wantType = $ctClass } else { $wantType = $ctStd }
+                    $wantType = @{ class = $ctClass; form = $ctForm; std = $ctStd }[$m.Kind]
                     if ($comp -and $comp.Type -ne $wantType) { $proj.VBComponents.Remove($comp); $comp = $null }
                     if (-not $comp) {
                         $comp = $proj.VBComponents.Add($wantType)

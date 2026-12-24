@@ -19,6 +19,13 @@ Option Explicit
 ' =============================================================================
 
 
+' Parts of the document, for PartStories
+Public Const PART_BODY As Long = 0
+Public Const PART_HEADERS As Long = 1       ' and footers, and the text boxes in them
+Public Const PART_NOTES As Long = 2         ' footnotes and endnotes
+Public Const PART_BOXES As Long = 3
+
+
 ' ===== FONT SIZE =============================================================
 
 Sub DocFontSizeDecrease()
@@ -42,7 +49,7 @@ Private Sub StepDocFontSize(ByVal delta As Single)
 End Sub
 
 ' Text of one size changes in one go. Mixed sizes are split: paragraphs, then words, then characters.
-Private Sub StepFontSize(ByVal rng As Range, ByVal delta As Single, ByVal level As Long)
+Public Sub StepFontSize(ByVal rng As Range, ByVal delta As Single, ByVal level As Long)
     Dim para As Paragraph
     Dim part As Range
     Dim newSize As Single
@@ -106,7 +113,7 @@ CleanUp:
 
 End Sub
 
-Private Function BlueToBlackInRange(ByVal rng As Range, ByRef themeBlue() As Boolean) As Long
+Public Function BlueToBlackInRange(ByVal rng As Range, ByRef themeBlue() As Boolean) As Long
 
     Dim w As Range
     Dim ch As Range
@@ -159,7 +166,7 @@ Private Function BlueToBlackByPosition(ByVal ch As Range, ByRef themeBlue() As B
 End Function
 
 ' Marks which of the document's theme colours (by WdThemeColorIndex) are blue.
-Private Sub LoadThemeBlues(ByVal doc As Document, ByRef themeBlue() As Boolean)
+Public Sub LoadThemeBlues(ByVal doc As Document, ByRef themeBlue() As Boolean)
     Dim i As Long
     Dim slot As Long
 
@@ -664,34 +671,58 @@ End Function
 ' section and the text boxes in them, and the comments when withComments is True
 Public Function DocStories(ByVal withComments As Boolean) As Collection
     Dim found As New Collection
-    Dim story As Range
-    Dim rng As Range
+    Dim story As Variant
+    Dim part As Long
+
+    For part = PART_BODY To PART_BOXES
+        For Each story In PartStories(part)
+            found.Add story
+        Next story
+    Next part
+    If withComments Then AddStories found, wdCommentsStory, wdCommentsStory
+    Set DocStories = found
+End Function
+
+' The texts of one part of the document (PART_BODY to PART_BOXES)
+Public Function PartStories(ByVal part As Long) As Collection
+    Dim found As New Collection
     Dim sec As Section
     Dim hf As HeaderFooter
 
-    For Each story In ActiveDocument.StoryRanges
-        Select Case story.StoryType
-            Case wdMainTextStory, wdFootnotesStory, wdEndnotesStory, wdTextFrameStory
-                Set rng = story
-                Do While Not rng Is Nothing
-                    found.Add rng
-                    Set rng = rng.NextStoryRange
-                Loop
-            Case wdCommentsStory
-                If withComments Then found.Add story
-        End Select
-    Next story
-
-    For Each sec In ActiveDocument.Sections
-        For Each hf In sec.Headers
-            AddHeaderFooter found, hf, sec.Index
-        Next hf
-        For Each hf In sec.Footers
-            AddHeaderFooter found, hf, sec.Index
-        Next hf
-    Next sec
-    Set DocStories = found
+    Select Case part
+        Case PART_BODY
+            AddStories found, wdMainTextStory, wdMainTextStory
+        Case PART_NOTES
+            AddStories found, wdFootnotesStory, wdEndnotesStory
+        Case PART_BOXES
+            AddStories found, wdTextFrameStory, wdTextFrameStory
+        Case PART_HEADERS
+            For Each sec In ActiveDocument.Sections
+                For Each hf In sec.Headers
+                    AddHeaderFooter found, hf, sec.Index
+                Next hf
+                For Each hf In sec.Footers
+                    AddHeaderFooter found, hf, sec.Index
+                Next hf
+            Next sec
+    End Select
+    Set PartStories = found
 End Function
+
+Private Sub AddStories(found As Collection, ByVal kind1 As Long, ByVal kind2 As Long)
+    Dim story As Range
+    Dim rng As Range
+
+    For Each story In ActiveDocument.StoryRanges
+        If story.StoryType = kind1 Or story.StoryType = kind2 Then
+            Set rng = story
+            Do While Not rng Is Nothing
+                found.Add rng
+                Set rng = rng.NextStoryRange
+            Loop
+        End If
+    Next story
+End Sub
 
 ' One that is linked to the section before is the same text, already in the list
 Private Sub AddHeaderFooter(found As Collection, hf As HeaderFooter, ByVal secIndex As Long)
@@ -721,10 +752,10 @@ End Sub
 ' Uses Windows registry (HKEY_CURRENT_USER — no admin rights needed)
 ' so preferences persist across all documents for the user.
 
-Private Sub SavePref(key As String, val As String)
+Public Sub SavePref(key As String, val As String)
     SaveSetting "WordUI", "Preferences", key, val
 End Sub
 
-Private Function GetPref(key As String, defaultVal As String) As String
+Public Function GetPref(key As String, defaultVal As String) As String
     GetPref = GetSetting("WordUI", "Preferences", key, defaultVal)
 End Function

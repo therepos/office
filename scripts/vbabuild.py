@@ -4,8 +4,10 @@ Usage:
     python vbabuild.py <src_dir> <shell> [out]
     - <shell> gives everything but the code (sheets, styles, references); it is overwritten
       unless [out] is given.
-    - Every *.bas / *.cls in <src_dir> (not its subfolders) becomes a VBA module; document
+    - Every *.bas / *.cls / *.frm in <src_dir> (not its subfolders) becomes a VBA module; document
       modules (ThisWorkbook, Sheet1, ThisDocument) come first.
+    - A *.frm gives an empty form with the caption and size of its header; its code adds the
+      controls. A project with a form needs the Microsoft Forms reference in its shell.
     - The single *.xml in <src_dir> replaces customUI/customUI14.xml. The build stops when a
       ribbon control points to a macro that is not in the source.
 Note: Writes a source-only VBA project (no compiled p-code). Office recompiles the
@@ -18,6 +20,7 @@ import re
 import struct
 import sys
 import zipfile
+from collections import namedtuple
 
 import olefile
 from oletools.olevba import decompress_stream
@@ -194,11 +197,17 @@ def _rec(rid, body: bytes) -> bytes:
     return struct.pack("<HI", rid, len(body)) + body
 
 
+# kind: "doc" (ThisDocument, Sheet1), "class", "form" or "std"; header: the lines of a form before its code
+Module = namedtuple("Module", "name kind text header")
+
+CLASS_BASE = "0{FCFB3D2A-A0FA-1068-A738-08002B3371B5}"      # what Office stores for every class module
+
+
 def load_modules(src_dir):
     mods = []
     for fn in sorted(os.listdir(src_dir)):
         base, ext = os.path.splitext(fn)
-        if ext.lower() not in (".bas", ".cls"):
+        if ext.lower() not in (".bas", ".cls", ".frm"):
             continue
         with open(os.path.join(src_dir, fn), "rb") as f:
             raw = f.read()
@@ -211,18 +220,26 @@ def load_modules(src_dir):
             text.encode(CODEPAGE)
         except UnicodeEncodeError as e:
             sys.exit(f"{fn}: character {text[e.start]!r} cannot be stored in a VBA module (Windows-1252 only)")
+        header = ""
+        if ext.lower() == ".frm":
+            start = text.find("Attribute VB_Name")
+            if start < 0 or "Attribute VB_Base" not in text:
+                sys.exit(f"{fn}: a form needs its Attribute VB_Name and VB_Base lines")
+            header, text = text[:start], text[start:]
         m = re.search(r'^Attribute VB_Name = "([^"]+)"', text, re.M)
         name = m.group(1) if m else re.sub(r"\W", "", base)
         if not m:
             text = f'Attribute VB_Name = "{name}"\r\n' + text
-        doc = ext.lower() == ".cls" and "VB_Base" in text
-        mods.append((name, doc, text))
-    names = [n.lower() for n, _, _ in mods]
+        kind = {".bas": "std", ".frm": "form"}.get(ext.lower(), "doc" if "Attribute VB_Base" in text else "class")
+        if kind == "class":
+            text = text.replace("\r\n", f'\r\nAttribute VB_Base = "{CLASS_BASE}"\r\n', 1)
+        mods.append(Module(name, kind, text, header))
+    names = [m.name.lower() for m in mods]
     dup = sorted({n for n in names if names.count(n) > 1})
     if dup:
         sys.exit(f"{src_dir}: two source files give the same module name: {', '.join(dup)}")
     # Document modules first, the workbook / document itself on top
-    mods.sort(key=lambda m: (not m[1], m[0] not in ("ThisWorkbook", "ThisDocument")))
+    mods.sort(key=lambda m: (m.kind != "doc", m.name not in ("ThisWorkbook", "ThisDocument")))
     return mods
 
 
@@ -231,9 +248,9 @@ def check_ribbon(xml_path, mods):
     import xml.etree.ElementTree as ET
     root = ET.parse(xml_path).getroot()
     subs = set()
-    for _, _, text in mods:
+    for m in mods:
         subs.update(x.lower() for x in re.findall(
-            r"(?im)^[ \t]*(?:Public[ \t]+|Private[ \t]+|Friend[ \t]+)?(?:Static[ \t]+)?(?:Sub|Function)[ \t]+(\w+)", text))
+            r"(?im)^[ \t]*(?:Public[ \t]+|Private[ \t]+|Friend[ \t]+)?(?:Static[ \t]+)?(?:Sub|Function)[ \t]+(\w+)", m.text))
     missing = []
     for el in root.iter():
         for attr, value in el.attrib.items():
@@ -277,28 +294,53 @@ def drop_references(head: bytes) -> bytes:
     return b"".join(p for n, p in enumerate(parts) if n == 0 or not any(g in p.upper() for g in DROP_REFERENCES))
 
 
+def form_streams(name, header) -> dict:
+    """The storage of an empty form: what Word writes for a form without controls (MS-OFORMS 2.1.2, 2.2.10)."""
+    def prop(key):
+        m = re.search(rf'^\s*{key}\s*=\s*"?([^"\r]*?)"?\s*(?:\'.*)?\r?$', header, re.M)
+        if not m:
+            sys.exit(f"{name}.frm: no {key} in its header")
+        return m.group(1)
+
+    width, height = (round(int(prop(k)) * 2540 / 1440) for k in ("ClientWidth", "ClientHeight"))   # twips to 0.01 mm
+    # DrawBuffer, DisplayedSize and LogicalSize are given, everything else is the default
+    body = struct.pack("<IIiiii", 0x08000C00, 32000, width, height, 0, 0)
+    form = struct.pack("<BBH", 0, 4, len(body)) + body
+    form += struct.pack("<HII", 0, 0, 0)        # no class table, no controls
+    comp_obj = bytes.fromhex("0100FEFF030A0000FFFFFFFF") + b"\x00" * 16
+    for s in (b"Microsoft Forms 2.0 Form\x00", b"Embedded Object\x00"):
+        comp_obj += struct.pack("<I", len(s)) + s
+    comp_obj += struct.pack("<II", 0, 0x71B239F4) + b"\x00" * 12
+    return {f"{name}/\x01CompObj": comp_obj, f"{name}/\x03VBFrame": header.replace(f"}} {name}\r\n", f"}} {name} \r\n").encode(CODEPAGE),
+            f"{name}/f": form, f"{name}/o": b""}
+
+
 def build_vba(template_bin: bytes, mods) -> bytes:
     ole = olefile.OleFileIO(template_bin)
     dir_head = template_dir_head(bytes(decompress_stream(bytearray(ole.openstream("VBA/dir").read()))))
     project_txt = ole.openstream("PROJECT").read().decode(CODEPAGE)
     ole.close()
 
+    if any(m.kind == "form" for m in mods) and b"{0D452EE1-E08F-101A-852E-02608C4D0BB4}" not in dir_head.upper():
+        sys.exit("The shell has no reference to Microsoft Forms 2.0, which a form needs")
     d = bytearray(drop_references(dir_head))
     d += _rec(0x0F, struct.pack("<H", len(mods)))
     d += _rec(0x13, struct.pack("<H", 0xFFFF))
     streams = {}
-    for name, doc, text in mods:
+    for name, kind, text, header in mods:
         a, u = name.encode(CODEPAGE), name.encode("utf-16-le")
         d += _rec(0x19, a) + _rec(0x47, u) + _rec(0x1A, a) + _rec(0x32, u)
         d += _rec(0x1C, b"") + _rec(0x48, b"")
         d += _rec(0x31, struct.pack("<I", 0))
         d += _rec(0x1E, struct.pack("<I", 0))
         d += _rec(0x2C, struct.pack("<H", 0xFFFF))
-        d += _rec(0x22 if doc else 0x21, b"")
-        if re.search(r"^Option Private Module", text, re.M | re.I):
+        d += _rec(0x21 if kind == "std" else 0x22, b"")
+        if kind in ("class", "form") or re.search(r"^Option Private Module", text, re.M | re.I):
             d += _rec(0x28, b"")
         d += _rec(0x2B, b"")
         streams["VBA/" + name] = compress(text.encode(CODEPAGE))
+        if kind == "form":
+            streams.update(form_streams(name, header))
     d += struct.pack("<HI", 0x10, 0)
 
     # PROJECT stream: keep ID/protection/host lines from template, regenerate module lines
@@ -307,16 +349,17 @@ def build_vba(template_bin: bytes, mods) -> bytes:
     if "[Workspace]" in keep:
         keep = keep[:keep.index("[Workspace]")]
     lines = [ln for ln in keep if ln.startswith("ID=")]
-    for name, doc, _ in mods:
-        lines.append(f"Document={name}/&H00000000" if doc else f"Module={name}")
+    for m in mods:
+        lines.append({"doc": f"Document={m.name}/&H00000000", "class": f"Class={m.name}",
+                      "form": f"BaseClass={m.name}", "std": f"Module={m.name}"}[m.kind])
     for ln in keep:
         if not ln.startswith("ID="):
             lines += ["", ln] if ln.startswith("[") else [ln]
-    lines += ["", "[Workspace]"] + [f"{n}=0, 0, 0, 0, C" for n, _, _ in mods]
+    lines += ["", "[Workspace]"] + [f"{m.name}=0, 0, 0, 0, C" + (", 0, 0, 0, 0, C" if m.kind == "form" else "") for m in mods]
     project = "\r\n".join(lines) + "\r\n"
 
-    wm = b"".join(n.encode(CODEPAGE) + b"\x00" + n.encode("utf-16-le") + b"\x00\x00"
-                  for n, _, _ in mods) + b"\x00\x00"
+    wm = b"".join(m.name.encode(CODEPAGE) + b"\x00" + m.name.encode("utf-16-le") + b"\x00\x00"
+                  for m in mods) + b"\x00\x00"
 
     streams.update({
         "PROJECT": project.encode(CODEPAGE),
@@ -342,7 +385,7 @@ def main():
     out_path = sys.argv[3] if len(sys.argv) == 4 else shell
     mods = load_modules(src_dir)
     if not mods:
-        sys.exit(f"No .bas/.cls files in {src_dir}")
+        sys.exit(f"No .bas/.cls/.frm files in {src_dir}")
     xmls = [f for f in os.listdir(src_dir) if f.lower().endswith(".xml")]
     if len(xmls) != 1:
         sys.exit(f"Expected exactly one .xml (the ribbon) in {src_dir}, found {len(xmls)}")
@@ -367,7 +410,7 @@ def main():
             zout.writestr(info, data)
     with open(out_path, "wb") as f:
         f.write(out.getvalue())
-    print(f"Built {out_path}: " + ", ".join(n for n, _, _ in mods))
+    print(f"Built {out_path}: " + ", ".join(m.name for m in mods))
 
 
 if __name__ == "__main__":

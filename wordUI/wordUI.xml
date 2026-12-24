@@ -14,8 +14,9 @@
 					</menu>
 				</group>
 				<group id="t1g2" label="Document">
-					<button id="t1g2b01" size="normal" tag="DocFontSizeDecrease" onAction="RunByName" imageMso="FontSizeDecrease"/>
-					<button id="t1g2b02" size="normal" tag="DocFontSizeIncrease" onAction="RunByName" imageMso="FontSizeIncrease"/>
+					<button id="t1g2b00" size="large" label="Customise" tag="DocCustomise" onAction="RunByName" imageMso="PropertySheet" screentip="Customise document" supertip="Set the size, font, line spacing and blue text of the body, headers and footers, footnotes and text boxes in one form."/>
+					<button id="t1g2b02" size="normal" tag="DocFontSizeIncrease" onAction="RunByName" imageMso="OutlineMoveUp" screentip="Increase font size" supertip="Every text in the document, 1 pt bigger."/>
+					<button id="t1g2b01" size="normal" tag="DocFontSizeDecrease" onAction="RunByName" imageMso="OutlineMoveDown" screentip="Decrease font size" supertip="Every text in the document, 1 pt smaller."/>
 					<splitButton id="t1g2sb01" size="large">
 						<button id="t1g2sb01b00" label="Font Preset" tag="RunPresetFontRepeat" onAction="RunByName" imageMso="FontDialog"/>
 						<menu id="t1g2sb01menu">
