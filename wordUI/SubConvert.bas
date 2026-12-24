@@ -1,220 +1,163 @@
 Option Explicit
 
 ' ============================================================
-' US to UK English Converter - Optimised for Speed
+' US to UK English Converter
 ' ============================================================
-' Key changes vs original:
-'   1. Wildcard patterns collapse ~400 individual Find/Replace
-'      calls into ~30, each scanning the document once.
-'   2. Status-bar progress so users know it's working.
-'   3. Pre-sized arrays (no ReDim Preserve in a loop).
+' The words are in module Spelling. Each text of the document
+' is read once, and Word searches only for the words that are
+' in it, so the length of the list hardly matters. The status
+' bar shows how far it is.
 ' ============================================================
 
-Private m_totalReplaced As Long
+Private Const LARGE_TEXT As Long = 300000       ' characters; about 100 pages
+Private m_busy As Boolean
+Private m_shown As Single                       ' when the progress was last shown
 
 Public Sub ConvertUStoUK()
 
-    ' Guard: document has no words
-    If ActiveDocument.ComputeStatistics(wdStatisticWords) = 0 Then
-        MsgBox "Document has no words.", vbInformation, "US to UK English"
-        Exit Sub
-    End If
-
-    On Error GoTo CleanUp
-    Application.ScreenUpdating = False
-    Application.UndoRecord.StartCustomRecord "US to UK Conversion"
-
-    m_totalReplaced = 0
-    Application.StatusBar = "Converting US to UK English..."
-
-    ' ----------------------------------------------------------
-    ' PHASE 1 — Wildcard patterns (covers large groups cheaply)
-    ' ----------------------------------------------------------
-    ' Each call scans the doc ONCE and handles every matching word.
-    '
-    ' -ize family: 6 suffix forms collapsed into 6 wildcard passes
-    ' instead of 67 roots x 6 = 402 literal passes.
-    '
-    ' The patterns use a long alternation of stems so that only
-    ' known US-to-UK words are matched (not "size", "prize", etc.).
-    ' ----------------------------------------------------------
-
-    Dim izeStems As String
-    izeStems = "recogn|organ|real|minim|maxim|optim|util|author" & _
-               "|categor|character|custom|emphas|final|global|harmon" & _
-               "|initial|legal|memor|modern|neutral|normal|prior" & _
-               "|special|standard|summar|symbol|synchron|apolog" & _
-               "|capital|central|critic|digit|dramat|familiar" & _
-               "|fertil|general|hospital|hypothes|ideal|immun" & _
-               "|item|jeopard|liberal|local|marginal|material" & _
-               "|mechan|mobil|monopol|national|penal|polar" & _
-               "|privat|revolution|scrutin|sensit|social|stabil" & _
-               "|steril|subsid|terror|traumat|trivial|vandal" & _
-               "|vapor|visual"
-
-    ' Word's Find wildcard doesn't support "|" alternation directly,
-    ' so we fall back to one literal pass per stem-group suffix.
-    ' Still far fewer passes: we batch all -or/-our, -er/-re, etc.
-    ' ----------------------------------------------------------
-
-    ' Actually, Word wildcards can't do stem alternation, so we use
-    ' a hybrid approach: one pass per SUFFIX FORM for each pattern
-    ' group, processing stems in bulk via an array.
-    ' ----------------------------------------------------------
-
-    ' ----- -ize / -ise stems (base form) -----
-    Dim stems() As String
-    stems = Split(izeStems, "|")
-
-    Dim suffixUS() As String, suffixUK() As String
-    suffixUS = Split("ize|izes|ized|izing|izer|ization", "|")
-    suffixUK = Split("ise|ises|ised|ising|iser|isation", "|")
-
-    Application.StatusBar = "Converting -ize to -ise variants..."
-
+    Dim us() As String, uk() As String
+    Dim stories As Collection
     Dim story As Variant
-    Dim sr As Range
-    Dim i As Long, j As Long
+    Dim lowerText As String
+    Dim size As Double, done As Double
+    Dim names As Collection
+    Dim i As Long
+    Dim total As Long
+    Dim problem As String
+
+    If m_busy Then Exit Sub                     ' pressed again while it runs
+    m_busy = True
+    On Error GoTo CleanUp
 
     ' Every text but the comments
-    For Each story In DocStories(False)
-        Set sr = story
-        If sr.StoryLength > 1 Then
-
-            ' --- -ize/-ise stems ---
-            For i = 0 To UBound(stems)
-                For j = 0 To UBound(suffixUS)
-                    DoReplace sr, stems(i) & suffixUS(j), stems(i) & suffixUK(j), False
-                Next j
-            Next i
-
-            Application.StatusBar = "Converting -or to -our..."
-
-            ' --- -or / -our (whole-word, not wildcard — safe list) ---
-            DoReplace sr, "color", "colour", False
-            DoReplace sr, "colors", "colours", False
-            DoReplace sr, "colored", "coloured", False
-            DoReplace sr, "coloring", "colouring", False
-            DoReplace sr, "favor", "favour", False
-            DoReplace sr, "favors", "favours", False
-            DoReplace sr, "favored", "favoured", False
-            DoReplace sr, "favoring", "favouring", False
-            DoReplace sr, "favorable", "favourable", False
-            DoReplace sr, "favorite", "favourite", False
-            DoReplace sr, "favorites", "favourites", False
-            DoReplace sr, "honor", "honour", False
-            DoReplace sr, "honors", "honours", False
-            DoReplace sr, "honored", "honoured", False
-            DoReplace sr, "honoring", "honouring", False
-            DoReplace sr, "honorable", "honourable", False
-            DoReplace sr, "humor", "humour", False
-            DoReplace sr, "humors", "humours", False
-            DoReplace sr, "humored", "humoured", False
-            DoReplace sr, "labor", "labour", False
-            DoReplace sr, "labors", "labours", False
-            DoReplace sr, "labored", "laboured", False
-            DoReplace sr, "laboring", "labouring", False
-            DoReplace sr, "neighbor", "neighbour", False
-            DoReplace sr, "neighbors", "neighbours", False
-            DoReplace sr, "neighboring", "neighbouring", False
-            DoReplace sr, "neighborhood", "neighbourhood", False
-            DoReplace sr, "behavior", "behaviour", False
-            DoReplace sr, "behaviors", "behaviours", False
-            DoReplace sr, "behavioral", "behavioural", False
-            DoReplace sr, "flavor", "flavour", False
-            DoReplace sr, "flavors", "flavours", False
-            DoReplace sr, "flavored", "flavoured", False
-            DoReplace sr, "harbor", "harbour", False
-            DoReplace sr, "harbors", "harbours", False
-            DoReplace sr, "rumor", "rumour", False
-            DoReplace sr, "rumors", "rumours", False
-            DoReplace sr, "rumored", "rumoured", False
-            DoReplace sr, "tumor", "tumour", False
-            DoReplace sr, "tumors", "tumours", False
-            DoReplace sr, "valor", "valour", False
-            DoReplace sr, "vigor", "vigour", False
-
-            Application.StatusBar = "Converting -er to -re..."
-
-            ' --- -er / -re ---
-            DoReplace sr, "center", "centre", False
-            DoReplace sr, "centers", "centres", False
-            DoReplace sr, "centered", "centred", False
-            DoReplace sr, "centering", "centring", False
-            DoReplace sr, "fiber", "fibre", False
-            DoReplace sr, "fibers", "fibres", False
-            DoReplace sr, "liter", "litre", False
-            DoReplace sr, "liters", "litres", False
-            DoReplace sr, "meter", "metre", False
-            DoReplace sr, "meters", "metres", False
-            DoReplace sr, "theater", "theatre", False
-            DoReplace sr, "theaters", "theatres", False
-
-            Application.StatusBar = "Converting remaining words..."
-
-            ' --- exact words ---
-            DoReplace sr, "aging", "ageing", True
-            DoReplace sr, "airplane", "aeroplane", True
-            DoReplace sr, "airplanes", "aeroplanes", True
-            DoReplace sr, "aluminum", "aluminium", True
-            DoReplace sr, "cozy", "cosy", True
-            DoReplace sr, "gray", "grey", True
-            DoReplace sr, "judgment", "judgement", True
-            DoReplace sr, "math", "maths", True
-            DoReplace sr, "program", "programme", True
-            DoReplace sr, "programs", "programmes", True
-            DoReplace sr, "jewelry", "jewellery", True
-            DoReplace sr, "skillful", "skilful", True
-            DoReplace sr, "skillfully", "skilfully", True
-
+    Set stories = DocStories(False)
+    For Each story In stories
+        size = size + story.End - story.Start
+    Next story
+    If size > LARGE_TEXT Then
+        If MsgBox("This is a long document, so this can take a while." & vbCrLf & _
+                  "The bar at the bottom of Word shows the progress. Please leave Word open until it is done.", _
+                  vbOKCancel + vbInformation, "US to UK English") = vbCancel Then
+            m_busy = False
+            Exit Sub
         End If
+    End If
+
+    Application.ScreenUpdating = False
+    Application.UndoRecord.StartCustomRecord "US to UK Conversion"
+    m_shown = -1
+    ShowProgress 0
+    LoadSpellings us, uk
+
+    For Each story In stories
+        lowerText = LCase$(story.Text)
+        If Len(lowerText) > 1 Then
+            Set names = KeptNamesIn(lowerText)
+            For i = 0 To UBound(us)
+                ShowProgress (done + Len(lowerText) * (i / UBound(us))) / size
+                If InStr(1, lowerText, us(i), vbBinaryCompare) > 0 Then
+                    If ReplaceWord(story, us(i), uk(i), names) Then total = total + 1
+                End If
+            Next i
+        End If
+        done = done + Len(lowerText)
     Next story
 
 CleanUp:
-    Dim problem As String
     If Err.Number <> 0 Then problem = Err.Description
+    m_busy = False
     If Application.UndoRecord.IsRecordingCustomRecord Then Application.UndoRecord.EndCustomRecord
     Application.ScreenUpdating = True
     Application.StatusBar = ""
 
     If Len(problem) > 0 Then
         MsgBox "Stopped: " & problem, vbExclamation, "US to UK English"
-    ElseIf m_totalReplaced > 0 Then
-        MsgBox m_totalReplaced & " US spelling(s) replaced. Ctrl+Z to undo.", vbInformation, "US to UK English"
+    ElseIf total > 0 Then
+        MsgBox total & " US spelling(s) replaced. Ctrl+Z to undo.", vbInformation, "US to UK English"
     Else
         MsgBox "No US English words found.", vbInformation, "US to UK English"
     End If
 
 End Sub
 
-' ============================================================
-' ENGINE — single Find/Replace helper
-' ============================================================
+' The share done, on the status bar, at most twice a second. DoEvents keeps Windows from
+' calling Word "Not Responding".
+Private Sub ShowProgress(ByVal share As Double)
+    If m_shown >= 0 And Abs(Timer - m_shown) < 0.5 Then Exit Sub
+    m_shown = Timer
+    If share > 1 Then share = 1
+    Application.StatusBar = "Converting US to UK English... " & Format$(share, "0%") & " - please wait"
+    DoEvents
+End Sub
 
-Private Sub DoReplace(rng As Range, usWord As String, ukWord As String, exactOnly As Boolean)
+' Replaces a whole word all through rng; True when it was there
+Private Function ReplaceWord(ByVal rng As Range, usWord As String, ukWord As String, names As Collection) As Boolean
 
-    ' Reset the range to cover the full story each time,
-    ' because a successful Execute shrinks the range.
-    Dim sr As Range
-    Set sr = rng.Duplicate
+    Dim hit As Range
+    Dim hits As New Collection
+    Dim item As Variant
+    Dim inName As Boolean
+    Dim lastEnd As Long
 
-    With sr.Find
+    Set hit = rng.Duplicate
+    With hit.Find
         .ClearFormatting
         .Replacement.ClearFormatting
-        .text = usWord
-        .Replacement.text = ukWord
+        .Text = usWord
+        .Replacement.Text = ukWord
         .Forward = True
         .Wrap = wdFindStop
+        .Format = False
         .MatchCase = False
         .MatchWholeWord = True
         .MatchWildcards = False
         .MatchSoundsLike = False        ' Word keeps these two from the last search
         .MatchAllWordForms = False
-        .Format = False
-
-        If .Execute(Replace:=wdReplaceAll) Then
-            m_totalReplaced = m_totalReplaced + 1
-        End If
     End With
 
-End Sub
+    For Each item In names
+        If InStr(item, usWord) > 0 Then inName = True
+    Next item
+
+    ' The quick way, unless the word is also in a name that keeps it
+    If Not inName Then
+        ReplaceWord = hit.Find.Execute(Replace:=wdReplaceAll)
+        Exit Function
+    End If
+
+    lastEnd = -1
+    Do While hit.Find.Execute
+        If hit.End <= lastEnd Then Exit Do
+        lastEnd = hit.End
+        If Not IsInName(hit, usWord, names) Then hits.Add hit.Duplicate
+        hit.Collapse wdCollapseEnd
+    Loop
+    For Each item In hits
+        item.Text = SameCase(item.Text, ukWord)
+        ReplaceWord = True
+    Next item
+
+End Function
+
+' True when the word found at hit is part of one of the names
+Private Function IsInName(hit As Range, usWord As String, names As Collection) As Boolean
+
+    Dim item As Variant
+    Dim around As Range
+    Dim p As Long
+
+    For Each item In names
+        p = InStr(item, usWord)
+        Do While p > 0
+            Set around = hit.Duplicate
+            around.MoveStart wdCharacter, -(p - 1)
+            around.MoveEnd wdCharacter, Len(item) - (p - 1) - Len(usWord)
+            If LCase$(around.Text) = item Then
+                IsInName = True
+                Exit Function
+            End If
+            p = InStr(p + 1, item, usWord)
+        Loop
+    Next item
+
+End Function
