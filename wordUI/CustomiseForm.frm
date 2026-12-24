@@ -62,36 +62,24 @@ Private Sub UserForm_Initialize()
     heads = Array("Part", "Size", "Font", "Line spacing", "Blue to black")
     lefts = Array(12, 128, 228, 358, 444)
     For i = 0 To 4
-        Set c = AddControl("Label", lefts(i), 10, 80, 14)
+        Set c = AddFormControl(Me, "Label", lefts(i), 10, 80, 14)
         c.Caption = heads(i)
         c.ForeColor = RGB(96, 96, 96)
     Next i
 
-    Set c = AddControl("CommandButton", 12, 182, 72, 24)
+    Set c = AddFormControl(Me, "CommandButton", 12, 182, 72, 24)
     c.Caption = "Keep all"
     c.ControlTipText = "Set every choice back to Keep"
     Set m_keep = c
-    Set c = AddControl("CommandButton", 351, 182, 72, 24)
+    Set c = AddFormControl(Me, "CommandButton", 351, 182, 72, 24)
     c.Caption = "Cancel"
     c.Cancel = True                 ' the Esc key
     Set m_cancel = c
-    Set c = AddControl("CommandButton", 431, 182, 72, 24)
+    Set c = AddFormControl(Me, "CommandButton", 431, 182, 72, 24)
     c.Caption = "Apply"
     c.Default = True                ' the Enter key
     Set m_apply = c
 End Sub
-
-Public Function AddControl(kind As String, ByVal x As Single, ByVal y As Single, ByVal w As Single, ByVal h As Single) As Object
-    Dim c As Object
-    Set c = Me.Controls.Add("Forms." & kind & ".1")
-    c.Left = x
-    c.Top = y
-    c.Width = w
-    c.Height = h
-    c.Font.Name = "Segoe UI"
-    c.Font.Size = 9
-    Set AddControl = c
-End Function
 
 Private Sub m_keep_Click()
     Dim i As Long

@@ -748,6 +748,23 @@ End Sub
 
 
 
+' ===== FORMS =================================================================
+
+' Puts a control on a form: kind is "Label", "ComboBox", ... Positions and sizes are in points.
+Public Function AddFormControl(frm As Object, kind As String, ByVal x As Single, ByVal y As Single, _
+                               ByVal w As Single, ByVal h As Single) As Object
+    Dim c As Object
+    Set c = frm.Controls.Add("Forms." & kind & ".1")
+    c.Left = x
+    c.Top = y
+    c.Width = w
+    c.Height = h
+    c.Font.Name = "Segoe UI"
+    c.Font.Size = 9
+    Set AddFormControl = c
+End Function
+
+
 ' ===== PREFERENCE STORAGE ====================================================
 ' Uses Windows registry (HKEY_CURRENT_USER — no admin rights needed)
 ' so preferences persist across all documents for the user.

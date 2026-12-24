@@ -31,33 +31,33 @@ Public Sub Build(frm As Object, title As String, note As String, ByVal y As Sing
 
     m_available = available
 
-    Set c = frm.AddControl("Label", 12, y, 112, 13)
+    Set c = AddFormControl(frm, "Label", 12, y, 112, 13)
     c.Caption = title
     c.Font.Bold = True
     c.Enabled = available
-    Set c = frm.AddControl("Label", 12, y + 13, 112, 13)
+    Set c = AddFormControl(frm, "Label", 12, y + 13, 112, 13)
     c.Caption = IIf(available, note, "None in this document")
     c.ForeColor = RGB(96, 96, 96)
 
-    Set c = frm.AddControl("CommandButton", 128, y + 2, 22, 20)
+    Set c = AddFormControl(frm, "CommandButton", 128, y + 2, 22, 20)
     c.Caption = "-"
     c.ControlTipText = title & ": 1 pt smaller"
     c.Enabled = available
     Set m_less = c
-    Set m_size = frm.AddControl("Label", 150, y + 6, 44, 13)
+    Set m_size = AddFormControl(frm, "Label", 150, y + 6, 44, 13)
     m_size.TextAlign = 2            ' centred
     m_size.Enabled = available
-    Set c = frm.AddControl("CommandButton", 194, y + 2, 22, 20)
+    Set c = AddFormControl(frm, "CommandButton", 194, y + 2, 22, 20)
     c.Caption = "+"
     c.ControlTipText = title & ": 1 pt bigger"
     c.Enabled = available
     Set m_more = c
 
-    Set m_font = frm.AddControl("ComboBox", 228, y + 3, 120, 18)
+    Set m_font = AddFormControl(frm, "ComboBox", 228, y + 3, 120, 18)
     For Each item In Array("Keep", "Arial", "EYInterstate Light", "Times New Roman", "Calibri")
         m_font.AddItem item
     Next item
-    Set m_gap = frm.AddControl("ComboBox", 358, y + 3, 76, 18)
+    Set m_gap = AddFormControl(frm, "ComboBox", 358, y + 3, 76, 18)
     For Each item In Array("Keep", "Single", "1.15 lines", "1.5 lines")
         m_gap.AddItem item
     Next item
@@ -66,7 +66,7 @@ Public Sub Build(frm As Object, title As String, note As String, ByVal y As Sing
         item.Enabled = available
     Next item
 
-    Set m_blue = frm.AddControl("CheckBox", 466, y + 3, 18, 18)
+    Set m_blue = AddFormControl(frm, "CheckBox", 466, y + 3, 18, 18)
     m_blue.Caption = ""
     m_blue.ControlTipText = title & ": blue text to black"
     m_blue.Enabled = available

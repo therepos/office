@@ -71,6 +71,7 @@
 				</group>
 				<group id="t1g4" label="Other">
 					<button id="t1g4b01" size="large" label="Split View" tag="ViewSplitVerticalToggle" onAction="RunByName" imageMso="ViewSideBySide"/>
+					<button id="t1g4b02" size="large" label="Delete Section" tag="DocDeleteSection" onAction="RunByName" imageMso="CoverPageRemove" screentip="Delete section" supertip="Deletes sections, or only their section breaks. The other sections keep their own header, footer and page layout."/>
 				</group>
 			</tab>
 		</tabs>
