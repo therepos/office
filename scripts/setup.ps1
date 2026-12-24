@@ -26,7 +26,7 @@
 # =============================================================================
 param([string]$Product = '', [string]$Action = '')
 
-$Version   = '2026.12.22.6'
+$Version   = '2026.12.24.1'
 $Repo      = 'therepos/office'
 $Package   = 'officeUIsetup.zip'
 $Title     = 'OFFICEUI SETUP'
@@ -776,7 +776,8 @@ function Show-Addin($a) {
 }
 
 if ($Product) {
-    $list = @(if ($Product -ieq 'all') { Get-Tops } else { $Addins | Where-Object { $_.Name -ieq $Product } })
+    # Removing all takes the packs too; installing an add-in brings the packs that are on
+    $list = @(if ($Product -ieq 'all') { if ($Action -ieq 'remove') { $Addins } else { Get-Tops } } else { $Addins | Where-Object { $_.Name -ieq $Product } })
     if (-not $list.Count) { Fail "Unknown add-in '$Product'. Use: all, $(($Addins | ForEach-Object { $_.Name }) -join ', ')" }
     elseif ($Action -ieq 'remove') { foreach ($a in $list) { [void](Remove-Addin $a) } }
     elseif ($Action -ieq 'install' -or $Action -ieq 'update') { foreach ($a in $list) { [void](Install-Addin $a) } }

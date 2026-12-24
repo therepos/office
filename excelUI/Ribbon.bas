@@ -4,15 +4,21 @@ Public Sub RibbonOnLoad(R As IRibbonUI)
     Set RibbonUI = R
 End Sub
 
+' Runs the macro named in the button's tag, in this file: a workbook may have a macro of the same name
 Public Sub RunByName(control As IRibbonControl)
     Dim macro As String
     macro = control.Tag
     If Len(macro) = 0 Then macro = control.ID
+    If ActiveWorkbook Is Nothing Then
+        MsgBox "Open a workbook first. In Protected View, click Enable Editing.", vbExclamation, "ExcelUI"
+        Exit Sub
+    End If
     On Error GoTo errh
-    Application.Run macro
+    Application.Run "'" & ThisWorkbook.Name & "'!" & macro
     Exit Sub
 errh:
-    MsgBox "Macro not found: " & macro, vbExclamation
+    Application.ScreenUpdating = True
+    MsgBox "Could not finish " & macro & ":" & vbCrLf & Err.Description, vbExclamation, "ExcelUI"
 End Sub
 
 Public Sub GetSheetTabColor(control As IRibbonControl, ByRef returnedVal)

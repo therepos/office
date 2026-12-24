@@ -36,10 +36,10 @@ Private Sub InsertTableFormula(funcName As String)
     Dim col As Long
     Dim targetRow As Long
     Dim cellText As String
-    Dim val As Double
     Dim total As Double
     Dim cnt As Long
     Dim fldResult As String
+    Dim numFormat As String
 
     If Not Selection.Information(wdWithInTable) Then
         MsgBox "Please place your cursor in a table cell.", vbExclamation
@@ -48,12 +48,15 @@ Private Sub InsertTableFormula(funcName As String)
 
     Set cel = Selection.Cells(1)
 
-    ' If cell already has a field, just refresh it
+    ' A formula of Word itself, such as =SUM(ABOVE), is only refreshed. A result this macro wrote
+    ' ("= 1230.00") is worked out again, and keeps its number format
     If cel.Range.Fields.Count > 0 Then
-        For Each fld In cel.Range.Fields
-            fld.Update
-        Next fld
-        Exit Sub
+        If Not IsOwnResult(cel.Range.Fields(1), numFormat) Then
+            For Each fld In cel.Range.Fields
+                fld.Update
+            Next fld
+            Exit Sub
+        End If
     End If
 
     ' Get position
@@ -82,14 +85,13 @@ Private Sub InsertTableFormula(funcName As String)
         If tbl.Cell(r, col).Range.Fields.Count > 0 Then
             fldResult = tbl.Cell(r, col).Range.Fields(1).Result.Text
             fldResult = CleanNumericText(fldResult)
-            If IsNumeric(fldResult) Then
+            If IsPlainNumber(fldResult) Then
                 cellText = fldResult
             End If
         End If
 
-        If IsNumeric(cellText) And Len(cellText) > 0 Then
-            val = CDbl(cellText)
-            total = total + val
+        If IsPlainNumber(cellText) Then
+            total = total + CDbl(cellText)
             cnt = cnt + 1
         End If
 
@@ -115,7 +117,7 @@ NextRow:
     ' Clear cell and write result
     Set rng = cel.Range
     rng.End = rng.End - 1
-    rng.Delete
+    If rng.End > rng.Start Then rng.Delete
 
     Set rng = cel.Range
     rng.End = rng.End - 1
@@ -125,12 +127,30 @@ NextRow:
     Set fld = rng.Fields.Add( _
         Range:=rng, _
         Type:=wdFieldEmpty, _
-        Text:="= " & Format(finalVal, "0.00"), _
+        Text:="= " & Format(finalVal, "0.00") & numFormat, _
         PreserveFormatting:=False)
 
     fld.Update
 
 End Sub
+
+' True when the field is a result written by InsertTableFormula; numFormat gets its " \# ..." part, if any
+Private Function IsOwnResult(fld As Field, ByRef numFormat As String) As Boolean
+    Dim code As String
+    Dim pos As Long
+
+    numFormat = ""
+    code = Trim$(fld.Code.Text)
+    If Left$(code, 1) <> "=" Then Exit Function
+    code = Trim$(Mid$(code, 2))
+    pos = InStr(code, "\#")
+    If pos > 0 Then
+        numFormat = " " & Mid$(code, pos)
+        code = Trim$(Left$(code, pos - 1))
+    End If
+    IsOwnResult = IsPlainNumber(CleanNumericText(code))
+    If Not IsOwnResult Then numFormat = ""
+End Function
 
 
 ' ===== BORDERS ===============================================================
@@ -152,11 +172,15 @@ Sub SelTableBorder()
                    wdBorderBottom, wdBorderHorizontal, wdBorderVertical)
 
     For i = LBound(bTypes) To UBound(bTypes)
-        With tbl.Borders(bTypes(i))
-            .LineStyle = wdLineStyleSingle
-            .Color = wdColorAutomatic
-            .LineWidth = wdLineWidth025pt
-        End With
+        ' A table of one row or column has no inside lines that way
+        If Not (bTypes(i) = wdBorderHorizontal And tbl.Rows.Count = 1) And _
+           Not (bTypes(i) = wdBorderVertical And tbl.Columns.Count = 1) Then
+            With tbl.Borders(bTypes(i))
+                .LineStyle = wdLineStyleSingle
+                .Color = wdColorAutomatic
+                .LineWidth = wdLineWidth025pt
+            End With
+        End If
     Next i
 
     tbl.Borders(wdBorderDiagonalDown).LineStyle = wdLineStyleNone
@@ -220,22 +244,3 @@ Sub DocTableMargin()
     Application.ScreenUpdating = True
 
 End Sub
-
-
-' ===== HELPER ================================================================
-
-Private Function CleanNumericText(s As String) As String
-    Dim t As String
-    t = Trim$(s)
-    t = Replace(t, ",", "")
-    t = Replace(t, "$", "")
-    t = Replace(t, vbTab, "")
-    t = Replace(t, vbCr, "")
-    t = Replace(t, vbLf, "")
-    t = Replace(t, Chr(7), "")  ' Word table cell end marker
-    If InStr(t, "(") > 0 And InStr(t, ")") > 0 Then
-        t = Replace(t, "(", "-")
-        t = Replace(t, ")", "")
-    End If
-    CleanNumericText = Trim$(t)
-End Function

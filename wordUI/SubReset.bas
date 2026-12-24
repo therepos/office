@@ -77,8 +77,15 @@ End Sub
 ' ===========================================================================
 
 Private Sub ResetFormat()
+    Dim before As Range
+
+    Set before = Selection.Range
     ActiveDocument.Content.Select
     Selection.ClearFormatting
+    ' Not the whole document left selected: the next key pressed would replace it
+    On Error Resume Next
+    before.Select
+    On Error GoTo 0
 End Sub
 
 Private Sub ResetList()
@@ -88,11 +95,12 @@ Private Sub ResetList()
 
     For Each para In ActiveDocument.Paragraphs
         lt = para.Range.ListFormat.ListType
-        If lt <> wdListNoNumbering Then
+        ' LISTNUM fields inside the text are not a list of paragraphs
+        If lt <> wdListNoNumbering And lt <> wdListListNumOnly Then
             lvl = para.Range.ListFormat.ListLevelNumber
             para.Range.ListFormat.RemoveNumbers
 
-            If lt = wdListBullet Then
+            If lt = wdListBullet Or lt = wdListPictureBullet Then
                 para.Range.ListFormat.ApplyBulletDefault
             Else
                 para.Range.ListFormat.ApplyNumberDefault
@@ -106,12 +114,14 @@ End Sub
 Private Sub ResetObject()
     Dim shp As InlineShape
 
+    On Error Resume Next        ' a chart or other object that cannot be reset is skipped
     For Each shp In ActiveDocument.InlineShapes
         With shp
             .LockAspectRatio = msoFalse
             .Reset
         End With
     Next shp
+    On Error GoTo 0
 End Sub
 
 Private Sub ResetTables()
@@ -176,21 +186,31 @@ End Sub
 
 Private Sub ResetStylesCustom()
     Dim oStyle As Style
+    Dim i As Long
 
+    ' From the last one: deleting while going forward skips the style after each deleted one
     On Error Resume Next
-    For Each oStyle In ActiveDocument.Styles
-        If oStyle.BuiltIn = False Then
-            oStyle.Delete
+    For i = ActiveDocument.Styles.Count To 1 Step -1
+        Set oStyle = Nothing
+        Set oStyle = ActiveDocument.Styles(i)
+        If Not oStyle Is Nothing Then
+            If oStyle.BuiltIn = False Then oStyle.Delete
         End If
-    Next oStyle
+    Next i
     On Error GoTo 0
 End Sub
 
 Private Sub ResetHyperlinks()
-    With ActiveDocument
-        While .Hyperlinks.count > 0
-            .Hyperlinks(1).Delete
-        Wend
-    End With
+    Dim story As Variant
+    Dim i As Long
+
+    ' Every story, and from the last one: a link that cannot be deleted does not stop or repeat the loop
+    On Error Resume Next
+    For Each story In DocStories(True)
+        For i = story.Hyperlinks.Count To 1 Step -1
+            story.Hyperlinks(i).Delete
+        Next i
+    Next story
+    On Error GoTo 0
     Application.Options.AutoFormatAsYouTypeReplaceHyperlinks = False
 End Sub

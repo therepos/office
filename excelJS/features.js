@@ -7,18 +7,22 @@ Office.onReady(() => {
   wire("btnGridOff", hideGridlinesAll);
 });
 
-// Runs work on every sheet. A ribbon button passes its event, and Excel waits until completed() is called
-async function onAllSheets(busy, event, work) {
+// Runs work on every sheet. A ribbon button passes its event, and Excel waits until completed() is called.
+// skipProtected: leave protected sheets out, as one of them would stop the change on all sheets
+async function onAllSheets(busy, event, work, skipProtected) {
   status(busy);
   try {
+    let skipped = 0;
     await Excel.run(async (ctx) => {
       const sheets = ctx.workbook.worksheets;
-      sheets.load("items");
+      sheets.load("items/protection/protected");
       await ctx.sync();
-      sheets.items.forEach(work);
+      const open = sheets.items.filter((ws) => !(skipProtected && ws.protection.protected));
+      skipped = sheets.items.length - open.length;
+      open.forEach((ws) => work(ws));
       await ctx.sync();
     });
-    status("Done ✓");
+    status(skipped ? `Done ✓ (${skipped} protected sheet(s) skipped)` : "Done ✓");
   } catch (e) {
     status(`Failed: ${e.message}`);
     console.error(e);
@@ -32,7 +36,7 @@ function setWorkbookArial8(event) {
     const font = ws.getUsedRange(true).format.font;
     font.name = "Arial";
     font.size = 8;
-  });
+  }, true);
 }
 
 function hideGridlinesAll(event) {

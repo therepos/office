@@ -25,22 +25,9 @@ Sub ExtractJobsByManager()
     
     ' --- Find the workbook containing "ER and P&C" (skip add-ins) ---
     Dim sheetFound As Boolean
-    sheetFound = False
-    Dim wb As Workbook
-    Dim ws As Worksheet
-    For Each wb In Application.Workbooks
-        If Not wb.IsAddin Then
-            For Each ws In wb.Sheets
-                If ws.Name = "ER and P&C" Then
-                    sheetFound = True
-                    Set wbSrc = wb
-                    Exit For
-                End If
-            Next ws
-            If sheetFound Then Exit For
-        End If
-    Next wb
-    
+    Set wbSrc = FindRetainWorkbook()
+    sheetFound = Not wbSrc Is Nothing
+
     If Not sheetFound Then
         MsgBox "Could not find the ""ER and P&C"" sheet in any open workbook." & vbCrLf & vbCrLf & _
             "Please open the Retain file and try again.", _
@@ -60,6 +47,10 @@ Sub ExtractJobsByManager()
         Exit Sub
     End If
     
+    Dim oldCalc As XlCalculation
+    Dim problem As String
+    oldCalc = Application.Calculation
+    On Error GoTo Failed
     Application.ScreenUpdating = False
     Application.Calculation = xlCalculationManual
     
@@ -131,12 +122,12 @@ Sub ExtractJobsByManager()
     numRes = 0
     
     Dim searchLower As String
-    searchLower = LCase(mgrName)
+    searchLower = LCase(Trim(mgrName))
     
     Dim R As Long, i As Long
     For R = dataStartRow To lastRow
         Dim staffRaw As String
-        staffRaw = CStr(wsSrc.Cells(R, 2).Value & "")
+        staffRaw = CellText(wsSrc.Cells(R, 2))
         If Len(Trim(staffRaw)) = 0 Then GoTo NextRow
         
         Dim staffName As String
@@ -150,7 +141,7 @@ Sub ExtractJobsByManager()
         Loop
         
         Dim rank As String
-        rank = Trim(CStr(wsSrc.Cells(R, 3).Value & ""))
+        rank = Trim(CellText(wsSrc.Cells(R, 3)))
         Dim rankAbbr As String
         Select Case rank
             Case "Senior-Grade 3": rankAbbr = "S3"
@@ -170,8 +161,8 @@ Sub ExtractJobsByManager()
         
         For i = 1 To numAllDates
             Dim cellVal As String
-            cellVal = CStr(wsSrc.Cells(R, allDateCols(i)).Value & "")
-            If InStr(LCase(cellVal), searchLower) = 0 Then GoTo NextDate2
+            cellVal = CellText(wsSrc.Cells(R, allDateCols(i)))
+            If Not HasWord(LCase(cellVal), searchLower) Then GoTo NextDate2
             
             Dim rawLines() As String
             rawLines = Split(Replace(cellVal, vbLf, Chr(10)), Chr(10))
@@ -207,25 +198,11 @@ NextRawLine:
                 Dim ln As String
                 ln = Trim(merged(j))
                 If Len(ln) = 0 Then GoTo NextLine
-                If InStr(LCase(ln), searchLower) = 0 Then GoTo NextLine
+                If Not HasWord(LCase(ln), searchLower) Then GoTo NextLine
                 
                 Dim totalPct As Long
-                totalPct = 0
-                Dim numStr As String
-                numStr = ""
                 Dim k As Long
-                For k = 1 To Len(ln)
-                    Dim ch As String
-                    ch = Mid(ln, k, 1)
-                    If ch >= "0" And ch <= "9" Then
-                        numStr = numStr & ch
-                    ElseIf ch = "%" And Len(numStr) > 0 Then
-                        totalPct = totalPct + CLng(numStr)
-                        numStr = ""
-                    Else
-                        numStr = ""
-                    End If
-                Next k
+                totalPct = SumPercents(ln, False)
                 
                 If totalPct = 0 Then GoTo NextLine
                 
@@ -408,7 +385,7 @@ NextRes:
     ' --- Create output workbook ---
     Set wbOut = Workbooks.Add(xlWBATWorksheet)
     Set wsOut = wbOut.Sheets(1)
-    wsOut.Name = "Jobs by " & mgrName
+    wsOut.Name = SafeSheetName("Jobs by " & mgrName)
     
     ' --- Title ---
     wsOut.Range("A1").Value = "Project Timeline - " & mgrName
@@ -567,14 +544,14 @@ NextRes:
     Next cel
     
     ' Page setup
-    On Error Resume Next
+    On Error Resume Next      ' no printer
     With wsOut.PageSetup
         .Orientation = xlLandscape
         .Zoom = False
         .FitToPagesWide = 1
         .FitToPagesTall = False
     End With
-    On Error GoTo 0
+    On Error GoTo Failed
     
     ' --- Count unique jobs ---
     Dim uniqueJobs As Long
@@ -594,6 +571,60 @@ NextRes:
     
 Cleanup:
     Application.ScreenUpdating = True
-    Application.Calculation = xlCalculationAutomatic
-    
+    Application.Calculation = oldCalc
+    If Len(problem) > 0 Then MsgBox "Stopped: " & problem, vbExclamation, "Extract Jobs by Manager"
+    Exit Sub
+
+Failed:
+    problem = Err.Description
+    Resume Cleanup
+
 End Sub
+
+' The open workbook with the "ER and P&C" sheet: the active one if it has it, else the first; Nothing when none has
+Public Function FindRetainWorkbook() As Workbook
+    Dim wb As Workbook
+    Dim ws As Worksheet
+
+    Set FindRetainWorkbook = Nothing
+    For Each wb In Application.Workbooks
+        If Not wb.IsAddin Then
+            For Each ws In wb.Worksheets
+                If ws.Name = "ER and P&C" Then
+                    If FindRetainWorkbook Is Nothing Or wb Is ActiveWorkbook Then Set FindRetainWorkbook = wb
+                End If
+            Next ws
+        End If
+    Next wb
+End Function
+
+' Text of a cell; "" for an error value such as #N/A
+Public Function CellText(c As Range) As String
+    If Not IsError(c.Value) Then CellText = CStr(c.Value & "")
+End Function
+
+' True when word stands on its own in s: "ryan" is in "(nida/ryan)" but not in "(bryan)"
+Private Function HasWord(ByVal s As String, ByVal word As String) As Boolean
+    Dim p As Long
+
+    If Len(word) = 0 Then Exit Function
+    p = InStr(s, word)
+    Do While p > 0
+        If Not (Mid(" " & s, p, 1) Like "[a-z]") And Not (Mid(s & " ", p + Len(word), 1) Like "[a-z]") Then
+            HasWord = True
+            Exit Function
+        End If
+        p = InStr(p + 1, s, word)
+    Loop
+End Function
+
+' A name Excel accepts for a sheet: at most 31 characters, none of : \ / ? * [ ]
+Public Function SafeSheetName(ByVal s As String) As String
+    Dim ch As Variant
+    For Each ch In Array(":", "\", "/", "?", "*", "[", "]")
+        s = Replace(s, ch, "-")
+    Next ch
+    s = Left(s, 31)
+    If Right(s, 1) = "'" Then s = Left(s, Len(s) - 1)
+    SafeSheetName = s
+End Function

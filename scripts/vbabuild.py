@@ -258,13 +258,32 @@ def template_dir_head(dir_bytes: bytes) -> bytes:
     raise ValueError("PROJECTMODULES record not found in template")
 
 
+# Libraries no module uses. VBScript is being taken out of Windows, and with a library missing on the PC
+# the whole project no longer compiles
+DROP_REFERENCES = (b"{3F4DACA7-160D-11D2-A8E9-00104B365C9F}",   # VBScript Regular Expressions
+                   b"{0002E157-0000-0000-C000-000000000046}")   # VBA Extensibility
+
+
+def drop_references(head: bytes) -> bytes:
+    """Remove the DROP_REFERENCES entries. An entry is a name record (0x16) and what follows, up to the next name."""
+    parts, i, start = [], 0, 0
+    while i < len(head):
+        rid, sz = struct.unpack_from("<HI", head, i)
+        if rid == 0x16:
+            parts.append(head[start:i])
+            start = i
+        i += 6 + (6 if rid == 0x09 else sz)
+    parts.append(head[start:])
+    return b"".join(p for n, p in enumerate(parts) if n == 0 or not any(g in p.upper() for g in DROP_REFERENCES))
+
+
 def build_vba(template_bin: bytes, mods) -> bytes:
     ole = olefile.OleFileIO(template_bin)
     dir_head = template_dir_head(bytes(decompress_stream(bytearray(ole.openstream("VBA/dir").read()))))
     project_txt = ole.openstream("PROJECT").read().decode(CODEPAGE)
     ole.close()
 
-    d = bytearray(dir_head)
+    d = bytearray(drop_references(dir_head))
     d += _rec(0x0F, struct.pack("<H", len(mods)))
     d += _rec(0x13, struct.pack("<H", 0xFFFF))
     streams = {}

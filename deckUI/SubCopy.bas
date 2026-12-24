@@ -131,6 +131,8 @@ End Sub
 '-------------------------------------------------------------
 Private Sub FreezeFill(shp As Shape)
     On Error Resume Next
+    ' No fill, no colour to freeze: setting one would make the fill show
+    If shp.fill.Visible = msoFalse Then Exit Sub
     With shp.fill
         Select Case .Type
             Case msoFillSolid

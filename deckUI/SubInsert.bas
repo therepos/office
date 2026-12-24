@@ -51,6 +51,15 @@ Private Sub InsertBase64Img(base64String As String, Optional widthCm As Double =
         Exit Sub
     End If
 
+    ' Get active slide
+    On Error Resume Next
+    Set sld = ActiveWindow.View.Slide
+    On Error GoTo 0
+    If sld Is Nothing Then
+        MsgBox "Please select a slide before inserting an image.", vbExclamation
+        Exit Sub
+    End If
+
     ' Decode base64
     Set xml = CreateObject("MSXML2.DOMDocument")
     Set node = xml.createElement("b64")
@@ -60,15 +69,11 @@ Private Sub InsertBase64Img(base64String As String, Optional widthCm As Double =
 
     ' Write to temp file
     tempPath = Environ("TEMP") & "\deckui_temp_img.png"
+    If Len(Dir(tempPath)) > 0 Then Kill tempPath     ' left by an insert that failed
     fileNum = FreeFile
     Open tempPath For Binary As #fileNum
     Put #fileNum, , fileData
     Close #fileNum
-
-    ' Get active slide
-    On Error GoTo errNoSlide
-    Set sld = ActiveWindow.View.Slide
-    On Error GoTo 0
 
     ' Insert picture onto the active slide
     Set pic = sld.Shapes.AddPicture( _
@@ -86,15 +91,12 @@ Private Sub InsertBase64Img(base64String As String, Optional widthCm As Double =
         pic.Height = pic.Width * ratio
     End If
 
-    ' Select the new picture so user can move it
-    pic.Select
-
     Kill tempPath
-    Exit Sub
 
-errNoSlide:
-    MsgBox "Please select a slide before inserting an image.", vbExclamation
-    If Dir(tempPath) <> "" Then Kill tempPath
+    ' Select the new picture so user can move it; some views cannot select
+    On Error Resume Next
+    pic.Select
+    On Error GoTo 0
 
 End Sub
 

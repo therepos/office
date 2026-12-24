@@ -22,34 +22,53 @@ Option Explicit
 ' ===== FONT SIZE =============================================================
 
 Sub DocFontSizeDecrease()
-
-    Dim para As Paragraph
-    Dim rng As Range
-
-    Application.ScreenUpdating = False
-    For Each para In ActiveDocument.Paragraphs
-        Set rng = para.Range
-        If rng.Font.Size > 1 Then
-            rng.Font.Size = rng.Font.Size - 1
-        End If
-    Next para
-    Application.ScreenUpdating = True
-
+    StepDocFontSize -1
 End Sub
 
 Sub DocFontSizeIncrease()
+    StepDocFontSize 1
+End Sub
 
-    Dim para As Paragraph
-    Dim rng As Range
+Private Sub StepDocFontSize(ByVal delta As Single)
+    Dim story As Variant
 
     Application.ScreenUpdating = False
-    For Each para In ActiveDocument.Paragraphs
-        Set rng = para.Range
-        rng.Font.Size = rng.Font.Size + 1
-    Next para
+    Application.UndoRecord.StartCustomRecord "Font size"
+    For Each story In DocStories(True)
+        StepFontSize story, delta, 0
+    Next story
+    Application.UndoRecord.EndCustomRecord
     Application.ScreenUpdating = True
-
 End Sub
+
+' Text of one size changes in one go. Mixed sizes are split: paragraphs, then words, then characters.
+Private Sub StepFontSize(ByVal rng As Range, ByVal delta As Single, ByVal level As Long)
+    Dim para As Paragraph
+    Dim part As Range
+    Dim newSize As Single
+
+    If rng.Font.Size <> wdUndefined Then
+        newSize = rng.Font.Size + delta
+        If newSize >= 1 And newSize <= 1638 Then rng.Font.Size = newSize
+        Exit Sub
+    End If
+
+    Select Case level
+        Case 0
+            For Each para In rng.Paragraphs
+                StepFontSize para.Range, delta, 1
+            Next para
+        Case 1
+            For Each part In rng.Words
+                StepFontSize part, delta, 2
+            Next part
+        Case 2
+            For Each part In rng.Characters
+                StepFontSize part, delta, 3
+            Next part
+    End Select
+End Sub
+
 
 
 ' ===== FONT COLOUR ===========================================================
@@ -59,8 +78,7 @@ End Sub
 
 Public Sub DocFontBlueToBlack()
 
-    Dim story As Range
-    Dim rng As Range
+    Dim story As Variant
     Dim ur As UndoRecord
     Dim themeBlue(0 To 15) As Boolean
     Dim total As Long
@@ -71,12 +89,8 @@ Public Sub DocFontBlueToBlack()
     Set ur = Application.UndoRecord
     ur.StartCustomRecord "Blue font to black"
 
-    For Each story In ActiveDocument.StoryRanges
-        Set rng = story
-        Do While Not rng Is Nothing
-            total = total + BlueToBlackInRange(rng, themeBlue)
-            Set rng = rng.NextStoryRange
-        Loop
+    For Each story In DocStories(True)
+        total = total + BlueToBlackInRange(story, themeBlue)
     Next story
 
 CleanUp:
@@ -160,6 +174,7 @@ Private Sub LoadThemeBlues(ByVal doc As Document, ByRef themeBlue() As Boolean)
         End Select
         themeBlue(i) = IsBlueRGB(doc.DocumentTheme.ThemeColorScheme.Colors(slot).RGB)
     Next i
+    Err.Clear               ' or the caller takes it for its own error
 End Sub
 
 Private Function IsBlueFont(ByVal f As Font, ByRef themeBlue() As Boolean) As Boolean
@@ -221,36 +236,22 @@ End Function
 
 Sub DocSpacingSingle()
 
-    Dim sr As Range
-    Dim storyType As Variant
-    Dim storyTypes As Variant
+    Dim story As Variant
 
     Application.ScreenUpdating = False
-    storyTypes = Array(wdMainTextStory, wdFootnotesStory, wdEndnotesStory, _
-                       wdPrimaryHeaderStory, wdPrimaryFooterStory, _
-                       wdFirstPageHeaderStory, wdFirstPageFooterStory, _
-                       wdEvenPagesHeaderStory, wdEvenPagesFooterStory, _
-                       wdTextFrameStory)
-
-    For Each storyType In storyTypes
-        Set sr = Nothing
-        On Error Resume Next
-        Set sr = ActiveDocument.StoryRanges(storyType)
-        On Error GoTo 0
-
-        If Not sr Is Nothing Then
-            With sr.ParagraphFormat
-                .SpaceBefore = 0
-                .SpaceBeforeAuto = False
-                .SpaceAfter = 0
-                .SpaceAfterAuto = False
-                .LineSpacingRule = wdLineSpaceSingle
-            End With
-        End If
-    Next storyType
+    For Each story In DocStories(False)
+        With story.ParagraphFormat
+            .SpaceBeforeAuto = False
+            .SpaceBefore = 0
+            .SpaceAfterAuto = False
+            .SpaceAfter = 0
+            .LineSpacingRule = wdLineSpaceSingle
+        End With
+    Next story
     Application.ScreenUpdating = True
 
 End Sub
+
 
 
 ' ===== LIST — ALPHA / ROMAN ==================================================
@@ -264,8 +265,9 @@ Sub SelListAlphaRoman()
 
     Set rng = Selection.Range
     startLevel = 0
-    If rng.ListFormat.ListType <> wdListNoNumbering Then
-        startLevel = rng.ListFormat.ListLevelNumber
+    ' The first paragraph decides: a selection of mixed levels has no level of its own
+    If rng.Paragraphs(1).Range.ListFormat.ListType <> wdListNoNumbering Then
+        startLevel = rng.Paragraphs(1).Range.ListFormat.ListLevelNumber
         rng.ListFormat.RemoveNumbers
     Else
         If rng.Paragraphs(1).Range.Start > 0 Then
@@ -311,7 +313,8 @@ Sub SelListAlphaRoman()
         ListTemplate:=lt, _
         ContinuePreviousList:=False, _
         ApplyTo:=wdListApplyToSelection, _
-        DefaultListBehavior:=wdWord10ListBehavior
+        DefaultListBehavior:=wdWord10ListBehavior, _
+        ApplyLevel:=startLevel
 
 End Sub
 
@@ -344,16 +347,13 @@ End Sub
 
 Private Sub ApplyFontToDocument(f As String)
 
-    Dim sr As Range
+    Dim story As Variant
 
     Application.ScreenUpdating = False
 
-    For Each sr In ActiveDocument.StoryRanges
-        Do
-            sr.Font.Name = f
-            Set sr = sr.NextStoryRange
-        Loop Until sr Is Nothing
-    Next sr
+    For Each story In DocStories(True)
+        story.Font.Name = f
+    Next story
 
     Application.ScreenUpdating = True
     MsgBox "Font applied: " & f, vbInformation, "Font"
@@ -389,12 +389,9 @@ End Sub
 
 Private Sub FormatSelectedNumbers(fmt As String, prefix As String)
 
+    Dim cel As Cell
     Dim rng As Range
-    Dim fld As Field
-    Dim code As String
     Dim fieldFormat As String
-
-    Set rng = Selection.Range
 
     ' Build Word field format string with bracket negatives
     If Len(prefix) > 0 Then
@@ -406,37 +403,47 @@ Private Sub FormatSelectedNumbers(fmt As String, prefix As String)
     ' --- Case 1: Inside a table with cells selected ---
     If Selection.Information(wdWithInTable) Then
         If Selection.Cells.Count > 0 Then
-            Dim cel As Cell
             For Each cel In Selection.Cells
                 Set rng = cel.Range
                 rng.End = rng.End - 1
-
-                If rng.Fields.Count > 0 Then
-                    For Each fld In rng.Fields
-                        code = fld.code.Text
-                        If InStr(code, "\#") > 0 Then
-                            code = Left(code, InStr(code, "\#") - 1)
-                        End If
-                        If InStr(code, "\*") > 0 Then
-                            code = Left(code, InStr(code, "\*") - 1)
-                        End If
-                        fld.code.Text = Trim(code) & fieldFormat
-                        fld.Update
-                    Next fld
-                    Set rng = cel.Range
-                    rng.End = rng.End - 1
-                    rng.ParagraphFormat.Alignment = wdAlignParagraphRight
-                Else
-                    FormatNumInRange rng, fmt, prefix
-                End If
+                FormatNumbersIn rng, fmt, prefix, fieldFormat
             Next cel
             Exit Sub
         End If
     End If
 
     ' --- Case 2: Any other text selection (body, text box, header, etc.) ---
+    FormatNumbersIn Selection.Range, fmt, prefix, fieldFormat
+
+End Sub
+
+Private Sub FormatNumbersIn(rng As Range, fmt As String, prefix As String, fieldFormat As String)
+
+    Dim i As Long
+    Dim part As Range
+
     If rng.Fields.Count > 0 Then
-        For Each fld In rng.Fields
+        FormatNumberFields rng, fieldFormat
+        Exit Sub
+    End If
+
+    ' One paragraph at a time, last one first: two numbers on two lines stay two numbers
+    For i = rng.Paragraphs.Count To 1 Step -1
+        Set part = LineText(rng, i)
+        If Not part Is Nothing Then FormatNumInRange part, fmt, prefix
+    Next i
+
+End Sub
+
+' Formulas, and other fields that show a number. A hyperlink or a field that shows text is left alone.
+Private Sub FormatNumberFields(rng As Range, fieldFormat As String)
+
+    Dim fld As Field
+    Dim code As String
+    Dim changed As Boolean
+
+    For Each fld In rng.Fields
+        If ShowsNumber(fld) Then
             code = fld.code.Text
             If InStr(code, "\#") > 0 Then
                 code = Left(code, InStr(code, "\#") - 1)
@@ -444,31 +451,42 @@ Private Sub FormatSelectedNumbers(fmt As String, prefix As String)
             If InStr(code, "\*") > 0 Then
                 code = Left(code, InStr(code, "\*") - 1)
             End If
-            fld.code.Text = Trim(code) & fieldFormat
+            fld.code.Text = " " & Trim(code) & fieldFormat
             fld.Update
-        Next fld
-        rng.ParagraphFormat.Alignment = wdAlignParagraphRight
-    Else
-        FormatNumInRange rng, fmt, prefix
-    End If
+            changed = True
+        End If
+    Next fld
+    If changed Then rng.ParagraphFormat.Alignment = wdAlignParagraphRight
 
 End Sub
+
+Private Function ShowsNumber(fld As Field) As Boolean
+    Dim shown As String
+
+    If fld.Type = wdFieldExpression Then
+        ShowsNumber = True
+    ElseIf fld.Type <> wdFieldHyperlink Then
+        On Error Resume Next        ' some fields have no result
+        shown = fld.Result.Text
+        On Error GoTo 0
+        ShowsNumber = IsPlainNumber(CleanNumericText(shown))
+    End If
+End Function
 
 Private Sub FormatNumInRange(rng As Range, fmt As String, prefix As String)
 
     Dim cellText As String
-    Dim val As Double
 
     cellText = CleanNumericText(rng.Text)
 
-    If IsNumeric(cellText) And Len(cellText) > 0 Then
-        val = CDbl(cellText)
-        rng.Text = FormatValue(val, fmt, prefix)
+    If IsPlainNumber(cellText) Then
+        rng.Text = FormatValue(CDbl(cellText), fmt, prefix)
         rng.Font.Color = wdColorAutomatic
         rng.ParagraphFormat.Alignment = wdAlignParagraphRight
     End If
 
 End Sub
+
 
 
 ' ===== DATE FORMATTING — WORKS ON ANY SELECTED TEXT ==========================
@@ -479,47 +497,51 @@ Public Sub SelFormatDateShort()
 End Sub
 
 Public Sub SelFormatDateLong()
-    SavePref "LastDateFmt", "DD-MMMM-YYYY"
-    FormatSelectedDates "DD-MMMM-YYYY"
+    SavePref "LastDateFmt", "DD MMMM YYYY"
+    FormatSelectedDates "DD MMMM YYYY"
 End Sub
 
 Public Sub SelFormatDateRepeat()
-    FormatSelectedDates GetPref("LastDateFmt", "DD-MMM-YY")
+    ' Earlier versions saved the long format with dashes
+    FormatSelectedDates Replace(GetPref("LastDateFmt", "DD-MMM-YY"), "DD-MMMM-YYYY", "DD MMMM YYYY")
 End Sub
 
 Private Sub FormatSelectedDates(fmt As String)
 
+    Dim cel As Cell
     Dim rng As Range
-    Set rng = Selection.Range
 
     ' --- Case 1: Inside a table with cells selected ---
     If Selection.Information(wdWithInTable) Then
         If Selection.Cells.Count > 0 Then
-            Dim cel As Cell
             For Each cel In Selection.Cells
                 Set rng = cel.Range
                 rng.End = rng.End - 1
-                FormatDateInRange rng, fmt
+                FormatDatesIn rng, fmt
             Next cel
             Exit Sub
         End If
     End If
 
     ' --- Case 2: Any other text selection ---
-    FormatDateInRange rng, fmt
+    FormatDatesIn Selection.Range, fmt
 
 End Sub
 
-Private Sub FormatDateInRange(rng As Range, fmt As String)
+Private Sub FormatDatesIn(rng As Range, fmt As String)
 
-    Dim cellText As String
-    cellText = Trim$(rng.Text)
+    Dim i As Long
+    Dim part As Range
 
-    If IsDate(cellText) Then
-        rng.Text = Format(CDate(cellText), fmt)
-    End If
+    For i = rng.Paragraphs.Count To 1 Step -1
+        Set part = LineText(rng, i)
+        If Not part Is Nothing Then
+            If IsCalendarDate(part.Text) Then part.Text = Format(CDate(Trim$(part.Text)), fmt)
+        End If
+    Next i
 
 End Sub
+
 
 
 ' ===== VIEW ==================================================================
@@ -538,24 +560,23 @@ Sub ViewSplitVerticalToggle()
         Exit Sub
     End If
 
-    Dim Win1 As Long
-    Dim Win2 As Long
+    Dim win1 As Window
+    Dim win2 As Window
     Dim halfW As Long
     Dim fullH As Long
     Dim overlap As Long
 
-    ActiveWindow.WindowState = wdWindowStateMaximize
+    Set win1 = ActiveWindow
+    win1.WindowState = wdWindowStateMaximize
 
     halfW = Application.UsableWidth / 2
     fullH = Application.UsableHeight
     overlap = 8
 
-    Win1 = ActiveWindow.Index
+    ' The windows themselves, not their numbers: Word renumbers them when one is added
+    Set win2 = win1.NewWindow
 
-    ActiveWindow.NewWindow
-    Win2 = ActiveWindow.Index
-
-    With Windows(Win1)
+    With win1
         .WindowState = wdWindowStateNormal
         .Left = 0
         .Top = 0
@@ -563,7 +584,7 @@ Sub ViewSplitVerticalToggle()
         .Height = fullH
     End With
 
-    With Windows(Win2)
+    With win2
         .WindowState = wdWindowStateNormal
         .Left = halfW - overlap
         .Top = 0
@@ -571,9 +592,10 @@ Sub ViewSplitVerticalToggle()
         .Height = fullH
     End With
 
-    Windows(Win1).Activate
+    win1.Activate
 
 End Sub
+
 
 
 ' ===== HELPERS ===============================================================
@@ -591,21 +613,108 @@ Private Function FormatValue(val As Double, fmt As String, prefix As String) As 
     FormatValue = result
 End Function
 
-Private Function CleanNumericText(s As String) As String
+' The number in a piece of text, without separators: "$ (1,230.00)" gives "-1230.00".
+' A line break inside the text stays, so two numbers are never joined into one.
+Public Function CleanNumericText(ByVal s As String) As String
     Dim t As String
-    t = Trim$(s)
+    t = Replace(s, Chr(160), " ")
+    t = Replace(t, vbTab, " ")
+    t = Trim$(t)
+    Do While Len(t) > 0
+        If InStr(vbCr & vbLf & Chr(7) & " ", Right$(t, 1)) = 0 Then Exit Do     ' Chr(7): end of a table cell
+        t = Left$(t, Len(t) - 1)
+    Loop
     t = Replace(t, ",", "")
     t = Replace(t, "$", "")
-    t = Replace(t, vbTab, "")
-    t = Replace(t, vbCr, "")
-    t = Replace(t, vbLf, "")
-    t = Replace(t, Chr(7), "")  ' Word table cell end marker
-    If InStr(t, "(") > 0 And InStr(t, ")") > 0 Then
-        t = Replace(t, "(", "-")
-        t = Replace(t, ")", "")
-    End If
-    CleanNumericText = Trim$(t)
+    t = Trim$(t)
+    If Left$(t, 1) = "(" And Right$(t, 1) = ")" Then t = "-" & Trim$(Mid$(t, 2, Len(t) - 2))
+    CleanNumericText = t
 End Function
+
+' True for digits with an optional sign and decimal point. IsNumeric alone also takes codes such as 1D3 or &H10.
+Public Function IsPlainNumber(ByVal s As String) As Boolean
+    If s Like "*[!0-9.+-]*" Then Exit Function
+    If Not (s Like "*[0-9]*") Then Exit Function
+    IsPlainNumber = IsNumeric(s)
+End Function
+
+' True for a date. IsDate alone also takes amounts (13.50) and times (10:30).
+Private Function IsCalendarDate(ByVal s As String) As Boolean
+    s = Trim$(s)
+    If IsPlainNumber(CleanNumericText(s)) Then Exit Function
+    If Not IsDate(s) Then Exit Function
+    IsCalendarDate = (Int(CDbl(CDate(s))) <> 0)
+End Function
+
+' Paragraph i of rng, only the part inside rng and without its paragraph mark; Nothing when it is empty
+Private Function LineText(rng As Range, ByVal i As Long) As Range
+    Dim part As Range
+
+    Set part = rng.Paragraphs(i).Range
+    If part.Start < rng.Start Then part.Start = rng.Start
+    If part.End > rng.End Then part.End = rng.End
+    Do While part.End > part.Start
+        If InStr(vbCr & Chr(7), Right$(part.Text, 1)) = 0 Then Exit Do
+        part.End = part.End - 1
+    Loop
+    If part.End > part.Start Then Set LineText = part
+End Function
+
+' Every text of the document: body, footnotes, endnotes, text boxes, the headers and footers of every
+' section and the text boxes in them, and the comments when withComments is True
+Public Function DocStories(ByVal withComments As Boolean) As Collection
+    Dim found As New Collection
+    Dim story As Range
+    Dim rng As Range
+    Dim sec As Section
+    Dim hf As HeaderFooter
+
+    For Each story In ActiveDocument.StoryRanges
+        Select Case story.StoryType
+            Case wdMainTextStory, wdFootnotesStory, wdEndnotesStory, wdTextFrameStory
+                Set rng = story
+                Do While Not rng Is Nothing
+                    found.Add rng
+                    Set rng = rng.NextStoryRange
+                Loop
+            Case wdCommentsStory
+                If withComments Then found.Add story
+        End Select
+    Next story
+
+    For Each sec In ActiveDocument.Sections
+        For Each hf In sec.Headers
+            AddHeaderFooter found, hf, sec.Index
+        Next hf
+        For Each hf In sec.Footers
+            AddHeaderFooter found, hf, sec.Index
+        Next hf
+    Next sec
+    Set DocStories = found
+End Function
+
+' One that is linked to the section before is the same text, already in the list
+Private Sub AddHeaderFooter(found As Collection, hf As HeaderFooter, ByVal secIndex As Long)
+    Dim shp As Shape
+
+    If Not hf.Exists Then Exit Sub
+    If secIndex > 1 Then
+        If hf.LinkToPrevious Then Exit Sub
+    End If
+    found.Add hf.Range
+    For Each shp In hf.Range.ShapeRange
+        AddShapeText found, shp
+    Next shp
+End Sub
+
+Private Sub AddShapeText(found As Collection, shp As Shape)
+    On Error Resume Next        ' a picture or line has no text
+    Dim hasText As Boolean
+    hasText = shp.TextFrame.HasText
+    If hasText Then found.Add shp.TextFrame.TextRange
+    Err.Clear
+End Sub
+
 
 
 ' ===== PREFERENCE STORAGE ====================================================

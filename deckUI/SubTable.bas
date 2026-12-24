@@ -39,15 +39,12 @@ Private Sub InsertTableFormula(funcName As String)
     Dim tbl As Table
     Dim targetRow As Long
     Dim targetCol As Long
-    Dim r As Long, c As Long
+    Dim r As Long
     Dim cellText As String
     Dim rawText As String
-    Dim val As Double
     Dim total As Double
     Dim cnt As Long
     Dim finalVal As Double
-    Dim origText As String
-    Dim marker As String
     
     ' Format detection
     Dim hasDecimal As Boolean
@@ -70,33 +67,11 @@ Private Sub InsertTableFormula(funcName As String)
 
     Set tbl = shp.Table
 
-    ' Identify the active cell using a temporary marker
-    origText = sel.TextRange.Text
-    marker = Chr(1) & "DECKUI_MARKER" & Chr(2)
-    sel.TextRange.Text = marker
-
-    Dim found As Boolean
-    found = False
-    For r = 1 To tbl.Rows.Count
-        For c = 1 To tbl.Columns.Count
-            If tbl.Cell(r, c).Shape.TextFrame.TextRange.Text = marker Then
-                targetRow = r
-                targetCol = c
-                found = True
-                Exit For
-            End If
-        Next c
-        If found Then Exit For
-    Next r
-
-    If Not found Then
-        sel.TextRange.Text = origText
+    ' The first selected cell gets the result
+    If Not CursorCell(tbl, targetRow, targetCol) Then
         MsgBox "Could not determine the active cell.", vbExclamation
         Exit Sub
     End If
-
-    ' Restore original text before calculating
-    tbl.Cell(targetRow, targetCol).Shape.TextFrame.TextRange.Text = origText
 
     ' Calculate from rows above and detect format
     total = 0
@@ -106,18 +81,17 @@ Private Sub InsertTableFormula(funcName As String)
     hasDollar = False
 
     For r = 1 To targetRow - 1
-        rawText = Trim$(tbl.Cell(r, targetCol).Shape.TextFrame.TextRange.Text)
-        
-        ' Detect formatting from raw text before cleaning
-        If InStr(rawText, ".") > 0 Then hasDecimal = True
-        If InStr(rawText, ",") > 0 Then hasComma = True
-        If InStr(rawText, "$") > 0 Then hasDollar = True
-        
-        cellText = CleanNumericText(rawText)
-        If IsNumeric(cellText) And Len(cellText) > 0 Then
-            val = CDbl(cellText)
-            total = total + val
-            cnt = cnt + 1
+        If Not IsRepeatCell(tbl, r, targetCol) Then
+            rawText = tbl.Cell(r, targetCol).Shape.TextFrame.TextRange.Text
+            cellText = CleanNumericText(rawText)
+            If IsPlainNumber(cellText) Then
+                ' The numbers give the format, not the headers and other text
+                If InStr(rawText, ".") > 0 Then hasDecimal = True
+                If InStr(rawText, ",") > 0 Then hasComma = True
+                If InStr(rawText, "$") > 0 Then hasDollar = True
+                total = total + CDbl(cellText)
+                cnt = cnt + 1
+            End If
         End If
     Next r
 
@@ -128,11 +102,14 @@ Private Sub InsertTableFormula(funcName As String)
         Case "AVERAGE"
             If cnt > 0 Then
                 finalVal = total / cnt
+                If finalVal <> Int(finalVal) Then hasDecimal = True
             Else
                 finalVal = 0
             End If
         Case "COUNT"
             finalVal = cnt
+            hasDecimal = False          ' a count is no amount
+            hasDollar = False
     End Select
 
     ' Build format string based on detected format
@@ -242,8 +219,13 @@ Sub SelTableMargin()
     Set shp = sel.ShapeRange(1)
     On Error GoTo 0
 
-    If shp Is Nothing Or Not shp.HasTable Then
+    If shp Is Nothing Then
         MsgBox "Please select a table shape.", vbExclamation
+        Exit Sub
+    End If
+
+    If Not shp.HasTable Then
+        MsgBox "The selected shape is not a table.", vbExclamation
         Exit Sub
     End If
 
@@ -295,35 +277,3 @@ Sub DeckTableMargin()
     On Error GoTo 0
 
 End Sub
-
-
-' ===== HELPER ================================================================
-
-Private Function CleanNumericText(s As String) As String
-    Dim t As String
-    t = Trim$(s)
-    t = Replace(t, ",", "")
-    t = Replace(t, "$", "")
-    t = Replace(t, vbTab, "")
-    t = Replace(t, vbCr, "")
-    t = Replace(t, vbLf, "")
-    t = Replace(t, Chr(13), "")
-    If InStr(t, "(") > 0 And InStr(t, ")") > 0 Then
-        t = Replace(t, "(", "-")
-        t = Replace(t, ")", "")
-    End If
-    CleanNumericText = Trim$(t)
-End Function
-
-Private Function FormatValue(val As Double, fmt As String, prefix As String) As String
-    Dim result As String
-    If val < 0 Then
-        result = "(" & Format(Abs(val), fmt) & ")"
-    Else
-        result = Format(val, fmt)
-    End If
-    If Len(prefix) > 0 Then
-        result = prefix & " " & result
-    End If
-    FormatValue = result
-End Function

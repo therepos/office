@@ -52,6 +52,7 @@ Private Sub InsertBase64Img(base64String As String, Optional widthCm As Double =
     fileData = node.nodeTypedValue
     
     tempPath = Environ("TEMP") & "\ey_temp_img.png"
+    If Len(Dir(tempPath)) > 0 Then Kill tempPath     ' left by an insert that failed
     fileNum = FreeFile
     Open tempPath For Binary As #fileNum
     Put #fileNum, , fileData

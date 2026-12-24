@@ -4,9 +4,14 @@ Public Sub RunByName(control As IRibbonControl)
     Dim macro As String
     macro = control.Tag
     If Len(macro) = 0 Then macro = control.ID
+    If ActiveWorkbook Is Nothing Then
+        MsgBox "Open a workbook first. In Protected View, click Enable Editing.", vbExclamation, "EY Retain"
+        Exit Sub
+    End If
     On Error GoTo errh
     Application.Run "'" & ThisWorkbook.Name & "'!" & macro
     Exit Sub
 errh:
-    MsgBox "Macro not found: " & macro, vbExclamation
+    Application.ScreenUpdating = True
+    MsgBox "Could not finish " & macro & ":" & vbCrLf & Err.Description, vbExclamation, "EY Retain"
 End Sub

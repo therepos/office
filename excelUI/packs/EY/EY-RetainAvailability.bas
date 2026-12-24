@@ -23,6 +23,8 @@ Private Const NON_CHARGEABLE_CODES As String = "BD"
 Private Function ParseDMY(ByVal s As String) As Date
     Dim parts() As String
     Dim sep As String
+    If Not IsDate(s) And Not (s Like "*#[/.-]#*[/.-]#*") Then _
+        Err.Raise vbObjectError + 513, "EY Retain", """" & s & """ is not a date in DD/MM/YYYY."
     If InStr(s, "/") > 0 Then
         sep = "/"
     ElseIf InStr(s, "-") > 0 Then
@@ -39,6 +41,9 @@ Private Function ParseDMY(ByVal s As String) As Date
         Exit Function
     End If
     ParseDMY = DateSerial(CInt(parts(2)), CInt(parts(1)), CInt(parts(0)))
+    ' DateSerial turns 31/02 into 3 March and month 13 into January
+    If Day(ParseDMY) <> CInt(parts(0)) Or Month(ParseDMY) <> CInt(parts(1)) Then _
+        Err.Raise vbObjectError + 513, "EY Retain", """" & s & """ is not a date in DD/MM/YYYY."
 End Function
 
 ' --- Helper: find a column by header keywords ---
@@ -102,6 +107,10 @@ Sub GenerateRetainAvailability()
     End If
     
     ' --- Use whatever sheet the user is currently on ---
+    If TypeName(ActiveSheet) <> "Worksheet" Then
+        MsgBox "Switch to the Retain tab and try again.", vbExclamation, "Retain Availability Generator"
+        Exit Sub
+    End If
     Set wsSrc = ActiveSheet
     srcSheetName = wsSrc.Name
     
@@ -191,6 +200,10 @@ FoundDates:
     End If
     
     ' --- Now safe to change app settings ---
+    Dim oldCalc As XlCalculation
+    Dim problem As String
+    oldCalc = Application.Calculation
+    On Error GoTo Failed
     Application.ScreenUpdating = False
     Application.Calculation = xlCalculationManual
     
@@ -233,7 +246,7 @@ FoundDates:
     
     inputStart = InputBox("Enter START week date (DD/MM/YYYY):" & vbCrLf & vbCrLf & _
         "Source tab: " & srcSheetName & vbCrLf & _
-        "Detected layout: dates in row " & headerRow & ", names in col " & Chr(64 + colName) & vbCrLf & _
+        "Detected layout: dates in row " & headerRow & ", names in col " & ColumnLetters(wsSrc, colName) & vbCrLf & _
         "Available range: " & Format(firstDate, "DD/MM/YYYY") & " to " & Format(lastDate, "DD/MM/YYYY"), _
         "Retain Availability Generator", Format(Date, "DD/MM/YYYY"))
     
@@ -296,15 +309,15 @@ FoundDates:
     ' --- PH annotations (row 2) ---
     ' Check the row above the header row for PH info
     Dim phRow As Long
-    phRow = headerRow - 1
-    If phRow < 1 Then phRow = 1
+    phRow = headerRow - 1       ' 0: the dates are in row 1, so there is no row above them
     
     Dim i As Long
     For i = 1 To numDates
         Dim phVal As Variant
+        If phRow < 1 Then Exit For
         If Not IsError(wsSrc.Cells(phRow, dateCols(i)).Value) Then
             phVal = wsSrc.Cells(phRow, dateCols(i)).Value
-            If Len(Trim(CStr(phVal & ""))) > 0 And Not IsNumeric(phVal) Then
+            If Len(Trim(CStr(phVal & ""))) > 0 And Not IsNumeric(phVal) And Not IsDate(phVal) Then
                 wsOut.Cells(2, 3 + i).Value = "PH: " & Format(dateVals(i), "D MMM")
                 wsOut.Cells(2, 3 + i).Font.Size = 8
                 wsOut.Cells(2, 3 + i).Font.Bold = True
@@ -451,30 +464,13 @@ FoundDates:
                 Dim wefPos As Long
                 wefPos = InStr(status, "wef")
                 If wefPos > 0 Then
-                    Dim wefStr As String
-                    wefStr = Mid(status, wefPos + 4)
-                    On Error Resume Next
                     Dim wefDate As Date
-                    Dim dayNum As String, monStr As String
-                    dayNum = ""
-                    monStr = ""
-                    Dim pos As Long
-                    pos = 1
-                    Do While pos <= Len(wefStr) And IsNumeric(Mid(wefStr, pos, 1))
-                        dayNum = dayNum & Mid(wefStr, pos, 1)
-                        pos = pos + 1
-                    Loop
-                    monStr = Trim(Mid(wefStr, pos))
-                    If Len(monStr) >= 3 Then monStr = Left(monStr, 3)
-                    
-                    If Len(dayNum) > 0 And Len(monStr) > 0 Then
-                        wefDate = DateSerial(Year(Date), Month(DateValue("1 " & monStr & " 2026")), CInt(dayNum))
+                    If ReadDayMonth(Mid(status, wefPos + 3), startWeek, wefDate) Then
                         If dateVals(i) < wefDate Then
                             oCell.Interior.Color = RGB(0, 0, 0)
                             GoTo NextDate
                         End If
                     End If
-                    On Error GoTo 0
                 Else
                     oCell.Interior.Color = RGB(0, 0, 0)
                     GoTo NextDate
@@ -485,34 +481,13 @@ FoundDates:
             Dim nameLower As String
             nameLower = LCase(staffName)
             If InStr(nameLower, "last day") > 0 Then
-                Dim ldPos As Long
-                ldPos = InStr(nameLower, "last day")
-                Dim ldStr As String
-                ldStr = Mid(nameLower, ldPos + 9)
-                ldStr = Replace(ldStr, ":", "")
-                ldStr = Replace(ldStr, ")", "")
-                ldStr = Trim(ldStr)
-                On Error Resume Next
-                Dim ldDay As String, ldMon As String
-                ldDay = ""
-                ldMon = ""
-                Dim p2 As Long
-                p2 = 1
-                Do While p2 <= Len(ldStr) And IsNumeric(Mid(ldStr, p2, 1))
-                    ldDay = ldDay & Mid(ldStr, p2, 1)
-                    p2 = p2 + 1
-                Loop
-                ldMon = Trim(Mid(ldStr, p2))
-                If Len(ldMon) >= 3 Then ldMon = Left(ldMon, 3)
-                If Len(ldDay) > 0 And Len(ldMon) > 0 Then
-                    Dim lastDayDate As Date
-                    lastDayDate = DateSerial(Year(Date), Month(DateValue("1 " & ldMon & " 2026")), CInt(ldDay))
+                Dim lastDayDate As Date
+                If ReadDayMonth(Mid(nameLower, InStr(nameLower, "last day") + 8), startWeek, lastDayDate) Then
                     If dateVals(i) > lastDayDate Then
                         oCell.Interior.Color = RGB(0, 0, 0)
                         GoTo NextDate
                     End If
                 End If
-                On Error GoTo 0
             End If
             
             ' Safe read of source cell
@@ -523,7 +498,7 @@ FoundDates:
             cellVal = wsSrc.Cells(R, dateCols(i)).Value
             
             Dim totalPct As Long
-            totalPct = ExtractTotalPercent(CStr(cellVal & ""))
+            totalPct = SumPercents(CStr(cellVal & ""), True)
             
             Dim avail As Long
             avail = 100 - totalPct
@@ -560,20 +535,94 @@ NextStaff:
     Next cel
     
     ' Page setup
-    wsOut.PageSetup.FitToPagesWide = 1
-    wsOut.PageSetup.FitToPagesTall = 999
+    On Error Resume Next      ' no printer
+    With wsOut.PageSetup
+        .Zoom = False           ' or the next two do nothing
+        .FitToPagesWide = 1
+        .FitToPagesTall = False
+    End With
+    On Error GoTo Failed
     
     MsgBox "Retain Availability generated in new workbook!" & vbCrLf & _
         "Source tab: " & srcSheetName & vbCrLf & _
-        "Layout: row " & headerRow & ", names in col " & Chr(64 + colName) & ", dates from col " & Chr(64 + dateStartCol) & vbCrLf & _
+        "Layout: row " & headerRow & ", names in col " & ColumnLetters(wsSrc, colName) & ", dates from col " & ColumnLetters(wsSrc, dateStartCol) & vbCrLf & _
         staffNum & " staff processed" & vbCrLf & _
         numDates & " weeks displayed", vbInformation
     
 Cleanup:
     Application.ScreenUpdating = True
-    Application.Calculation = xlCalculationAutomatic
+    Application.Calculation = oldCalc
+    If Len(problem) > 0 Then MsgBox "Stopped: " & problem, vbExclamation, "Retain Availability Generator"
+    Exit Sub
+    
+Failed:
+    problem = Err.Description
+    Resume Cleanup
     
 End Sub
+
+' --- Helper: column letters, also past Z ---
+Private Function ColumnLetters(ws As Worksheet, ByVal col As Long) As String
+    ColumnLetters = Split(ws.Cells(1, col).Address(True, False), "$")(0)
+End Function
+
+' --- Helper: reads the day and month at the start of a note such as " 15 Jan)", ": 15th Jan 2027" or "15/01" ---
+' Without a year it is the one closest to nearDate, so "5 Jan" in a report from December is next January.
+' False when there is no date. Only the text up to the first ")" counts.
+Private Function ReadDayMonth(ByVal s As String, ByVal nearDate As Date, ByRef found As Date) As Boolean
+    Const MONTHS As String = "janfebmaraprmayjunjulaugsepoctnovdec"
+    Dim parts() As String
+    Dim clean As String, ch As String, prev As String, kind As String
+    Dim i As Long, d As Long, m As Long, y As Long, p As Long
+    Dim candidate As Date
+
+    If InStr(s, ")") > 0 Then s = Left(s, InStr(s, ")") - 1)
+    ' Split into runs of digits and runs of letters
+    For i = 1 To Len(s)
+        ch = LCase(Mid(s, i, 1))
+        kind = ""
+        If ch Like "[a-z]" Then kind = "a"
+        If ch Like "#" Then kind = "1"
+        If kind = "" Or (prev <> "" And kind <> prev) Then clean = clean & " "
+        If kind <> "" Then clean = clean & ch
+        prev = kind
+    Next i
+    Do While InStr(clean, "  ") > 0
+        clean = Replace(clean, "  ", " ")
+    Loop
+    parts = Split(Trim(clean), " ")
+
+    For i = LBound(parts) To UBound(parts)
+        If parts(i) Like "#*" Then
+            If d = 0 Then
+                If Len(parts(i)) <= 2 Then d = CLng(parts(i))
+            ElseIf m = 0 Then
+                If Len(parts(i)) <= 2 Then m = CLng(parts(i))
+            ElseIf Len(parts(i)) = 4 Or Len(parts(i)) = 2 Then
+                y = CLng(parts(i))
+                If y < 100 Then y = y + 2000
+                Exit For
+            Else
+                Exit For
+            End If
+        ElseIf d > 0 And m = 0 And Len(parts(i)) >= 3 Then
+            p = InStr(MONTHS, Left(parts(i), 3))
+            If p Mod 3 = 1 Then m = (p + 2) \ 3
+        End If
+    Next i
+    If d < 1 Or d > 31 Or m < 1 Or m > 12 Then Exit Function
+
+    If y > 0 Then
+        found = DateSerial(y, m, d)
+    Else
+        found = DateSerial(Year(nearDate), m, d)
+        For i = -1 To 1 Step 2
+            candidate = DateSerial(Year(nearDate) + i, m, d)
+            If Abs(candidate - nearDate) < Abs(found - nearDate) Then found = candidate
+        Next i
+    End If
+    ReadDayMonth = True
+End Function
 
 Function CleanStaffName(rawName As String, rangeStart As Date, rangeEnd As Date) As String
     Dim result As String
@@ -651,54 +700,46 @@ Function CleanStaffName(rawName As String, rangeStart As Date, rangeEnd As Date)
     CleanStaffName = Trim(result)
 End Function
 
-Function ExtractTotalPercent(cellText As String) As Long
-    Dim total As Long
-    total = 0
-    
-    If Len(Trim(cellText)) = 0 Then
-        ExtractTotalPercent = 0
-        Exit Function
-    End If
-    
-    If IsNumeric(cellText) Then
-        Dim numVal As Double
-        numVal = CDbl(cellText)
-        If numVal = 0 Then
-            ExtractTotalPercent = 0
-        ElseIf numVal > 0 And numVal <= 1 Then
-            ExtractTotalPercent = CLng(numVal * 100)
-        Else
-            ExtractTotalPercent = CLng(numVal)
-        End If
-        Exit Function
-    End If
-    
+' --- The percentages in a booking cell added up ---
+' With skipNonChargeable, a percentage with a non-chargeable code (e.g. BD) is left out,
+' so that BD time is reported as AVAILABLE rather than engaged.
+Public Function SumPercents(ByVal cellText As String, ByVal skipNonChargeable As Boolean) As Long
+    Dim total As Double
+    Dim numVal As Double
     Dim i As Long
-    Dim numStr As String
-    numStr = ""
+    Dim numStr As String, ch As String
+
+    If Len(Trim(cellText)) = 0 Then Exit Function
+
+    If IsNumeric(cellText) Then
+        ' A cell formatted as a percentage holds 0.5 for 50% and 1.2 for 120%
+        numVal = CDbl(cellText)
+        If numVal > 0 And numVal <= 3 Then numVal = numVal * 100
+        SumPercents = CLng(numVal)
+        Exit Function
+    End If
 
     For i = 1 To Len(cellText)
-        Dim ch As String
         ch = Mid(cellText, i, 1)
-
-        If ch >= "0" And ch <= "9" Then
+        If ch Like "#" Then
             numStr = numStr & ch
+        ElseIf ch = "." And Len(numStr) > 0 And Mid(cellText, i + 1, 1) Like "#" Then
+            numStr = numStr & ch                    ' 12.5%
         ElseIf ch = "%" And Len(numStr) > 0 Then
-            ' A percentage was found. Look at the code that follows it.
-            ' Skip this percentage if the code is non-chargeable (e.g. BD),
-            ' so that BD time is reported as AVAILABLE rather than engaged.
-            Dim followingCode As String
-            followingCode = LeadingCodeAfter(cellText, i + 1)
-            If Not IsNonChargeable(followingCode) Then
-                total = total + CLng(numStr)
+            If Not skipNonChargeable Then
+                total = total + Val(numStr)
+            ElseIf Not IsNonChargeable(LeadingCodeAfter(cellText, i + 1)) Then
+                total = total + Val(numStr)
             End If
             numStr = ""
+        ElseIf ch = " " And Left(LTrim(Mid(cellText, i)), 1) = "%" Then
+            ' 50 % is 50%
         Else
             numStr = ""
         End If
     Next i
 
-    ExtractTotalPercent = total
+    SumPercents = CLng(total)
 End Function
 
 ' --- Helper: get the code that immediately follows a percentage sign ---
@@ -706,6 +747,7 @@ End Function
 ' punctuation) and returns the first run of letters (the activity code).
 ' Returns "" if a line break or digit is reached before any letter,
 ' meaning the percentage has no code label attached to it.
+' A blended block ("50% BD+HPB") returns the codes together, so it matches no single code.
 Private Function LeadingCodeAfter(ByVal s As String, ByVal startPos As Long) As String
     Dim p As Long
     Dim ch As String
@@ -739,6 +781,7 @@ Private Function LeadingCodeAfter(ByVal s As String, ByVal startPos As Long) As 
         End If
     Loop
 
+    If InStr("+/&", Left(LTrim(Mid(s, p)) & " ", 1)) > 0 Then codeTok = codeTok & "+"
     LeadingCodeAfter = codeTok
 End Function
 

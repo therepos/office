@@ -15,6 +15,7 @@ Option Explicit
 ' ============================================================
 
 Private m_totalReplaced As Long
+Private m_text As String        ' text of the frame being converted, to skip the words it does not have
 
 Public Sub ConvertUStoUK()
 
@@ -46,8 +47,6 @@ Public Sub ConvertUStoUK()
     suffixUS = Split("ize|izes|ized|izing|izer|ization", "|")
     suffixUK = Split("ise|ises|ised|ising|iser|isation", "|")
 
-    Dim i As Long, j As Long
-
     ' Process every slide
     For Each sld In ActivePresentation.Slides
         ' Process every shape (including grouped, table cells, etc.)
@@ -71,8 +70,6 @@ End Sub
 ' ============================================================
 Private Sub ProcessShape(shp As Shape, stems() As String, _
                          suffixUS() As String, suffixUK() As String)
-
-    Dim i As Long, j As Long
 
     ' --- Grouped shapes ---
     If shp.Type = msoGroup Then
@@ -117,6 +114,7 @@ Private Sub ReplaceInTextFrame(tf As TextFrame, stems() As String, _
     Dim i As Long, j As Long
 
     If Not tf.HasText Then Exit Sub
+    m_text = tf.TextRange.Text
 
     ' -ize/-ise stems
     For i = 0 To UBound(stems)
@@ -136,7 +134,7 @@ Private Sub ReplaceInTextFrame(tf As TextFrame, stems() As String, _
     DoReplace tf, "honored", "honoured": DoReplace tf, "honoring", "honouring"
     DoReplace tf, "honorable", "honourable"
     DoReplace tf, "humor", "humour": DoReplace tf, "humors", "humours"
-    DoReplace tf, "humored", "humoured": DoReplace tf, "humorous", "humourous"
+    DoReplace tf, "humored", "humoured"
     DoReplace tf, "labor", "labour": DoReplace tf, "labors", "labours"
     DoReplace tf, "labored", "laboured": DoReplace tf, "laboring", "labouring"
     DoReplace tf, "neighbor", "neighbour": DoReplace tf, "neighbors", "neighbours"
@@ -150,7 +148,7 @@ Private Sub ReplaceInTextFrame(tf As TextFrame, stems() As String, _
     DoReplace tf, "rumored", "rumoured"
     DoReplace tf, "tumor", "tumour": DoReplace tf, "tumors", "tumours"
     DoReplace tf, "valor", "valour"
-    DoReplace tf, "vigor", "vigour": DoReplace tf, "vigorous", "vigourous"
+    DoReplace tf, "vigor", "vigour"
 
     ' -er/-re
     DoReplace tf, "center", "centre": DoReplace tf, "centers", "centres"
@@ -169,8 +167,6 @@ Private Sub ReplaceInTextFrame(tf As TextFrame, stems() As String, _
     DoReplace tf, "judgment", "judgement"
     DoReplace tf, "math", "maths"
     DoReplace tf, "program", "programme": DoReplace tf, "programs", "programmes"
-    DoReplace tf, "check", "cheque": DoReplace tf, "checks", "cheques"
-    DoReplace tf, "curb", "kerb": DoReplace tf, "curbs", "kerbs"
     DoReplace tf, "jewelry", "jewellery"
     DoReplace tf, "skillful", "skilful": DoReplace tf, "skillfully", "skilfully"
 
@@ -183,27 +179,33 @@ End Sub
 Private Sub DoReplace(tf As TextFrame, usWord As String, ukWord As String)
 
     Dim tr As TextRange
-    Dim fullText As String
-    Dim pos As Long
-    Dim wordLen As Long
+    Dim after As Long
 
-    wordLen = Len(usWord)
+    If InStr(1, m_text, usWord, vbTextCompare) = 0 Then Exit Sub
 
-    ' Use TextRange.Find for PowerPoint
-    On Error Resume Next
-    Set tr = tf.TextRange.Find(usWord, 0, msoTrue, msoFalse)  ' WholeWords:=True, MatchCase:=False
-    On Error GoTo 0
-
-    Do While Not tr Is Nothing
-        tr.Text = ukWord
-        m_totalReplaced = m_totalReplaced + 1
-
-        ' Find next occurrence
+    after = 0
+    Do
+        Set tr = Nothing
         On Error Resume Next
-        Set tr = tf.TextRange.Find(usWord, tr.Start + Len(ukWord) - 1, msoTrue, msoFalse)
+        Set tr = tf.TextRange.Find(FindWhat:=usWord, After:=after, MatchCase:=msoFalse, WholeWords:=msoTrue)
         On Error GoTo 0
+        If tr Is Nothing Then Exit Do
+        If tr.Start <= after Then Exit Do       ' started again from the top
+
+        after = tr.Start + Len(ukWord) - 1
+        tr.Text = SameCase(tr.Text, ukWord)
+        m_totalReplaced = m_totalReplaced + 1
     Loop
 
 End Sub
 
-
+' newWord written the way oldWord is: COLOR -> COLOUR, Color -> Colour, color -> colour
+Private Function SameCase(ByVal oldWord As String, ByVal newWord As String) As String
+    If oldWord = UCase$(oldWord) And oldWord <> LCase$(oldWord) Then
+        SameCase = UCase$(newWord)
+    ElseIf Left$(oldWord, 1) = UCase$(Left$(oldWord, 1)) Then
+        SameCase = UCase$(Left$(newWord, 1)) & Mid$(newWord, 2)
+    Else
+        SameCase = newWord
+    End If
+End Function

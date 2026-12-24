@@ -30,21 +30,8 @@ Sub ExtractJobsByEngagement()
 
     ' --- Find the workbook containing "ER and P&C" (skip add-ins) ---
     Dim sheetFound As Boolean
-    sheetFound = False
-    Dim wb As Workbook
-    Dim ws As Worksheet
-    For Each wb In Application.Workbooks
-        If Not wb.IsAddin Then
-            For Each ws In wb.Sheets
-                If ws.Name = "ER and P&C" Then
-                    sheetFound = True
-                    Set wbSrc = wb
-                    Exit For
-                End If
-            Next ws
-            If sheetFound Then Exit For
-        End If
-    Next wb
+    Set wbSrc = FindRetainWorkbook()
+    sheetFound = Not wbSrc Is Nothing
 
     If Not sheetFound Then
         MsgBox "Could not find the ""ER and P&C"" sheet in any open workbook." & vbCrLf & vbCrLf & _
@@ -65,6 +52,10 @@ Sub ExtractJobsByEngagement()
         Exit Sub
     End If
 
+    Dim oldCalc As XlCalculation
+    Dim problem As String
+    oldCalc = Application.Calculation
+    On Error GoTo Failed
     Application.ScreenUpdating = False
     Application.Calculation = xlCalculationManual
 
@@ -136,12 +127,12 @@ Sub ExtractJobsByEngagement()
     numRes = 0
 
     Dim searchLower As String
-    searchLower = LCase(engName)
+    searchLower = LCase(Trim(engName))
 
     Dim R As Long, i As Long
     For R = dataStartRow To lastRow
         Dim staffRaw As String
-        staffRaw = CStr(wsSrc.Cells(R, 2).Value & "")
+        staffRaw = CellText(wsSrc.Cells(R, 2))
         If Len(Trim(staffRaw)) = 0 Then GoTo NextRow
 
         Dim staffName As String
@@ -155,7 +146,7 @@ Sub ExtractJobsByEngagement()
         Loop
 
         Dim rank As String
-        rank = Trim(CStr(wsSrc.Cells(R, 3).Value & ""))
+        rank = Trim(CellText(wsSrc.Cells(R, 3)))
         Dim rankAbbr As String
         Select Case rank
             Case "Senior-Grade 3": rankAbbr = "S3"
@@ -175,7 +166,7 @@ Sub ExtractJobsByEngagement()
 
         For i = 1 To numAllDates
             Dim cellVal As String
-            cellVal = CStr(wsSrc.Cells(R, allDateCols(i)).Value & "")
+            cellVal = CellText(wsSrc.Cells(R, allDateCols(i)))
             ' Cheap pre-filter: engagement text must appear somewhere in the cell
             If InStr(LCase(cellVal), searchLower) = 0 Then GoTo NextDate2
 
@@ -216,22 +207,8 @@ NextRawLine:
 
                 ' --- Total percentage on this booking line ---
                 Dim totalPct As Long
-                totalPct = 0
-                Dim numStr As String
-                numStr = ""
                 Dim k As Long
-                For k = 1 To Len(ln)
-                    Dim ch As String
-                    ch = Mid(ln, k, 1)
-                    If ch >= "0" And ch <= "9" Then
-                        numStr = numStr & ch
-                    ElseIf ch = "%" And Len(numStr) > 0 Then
-                        totalPct = totalPct + CLng(numStr)
-                        numStr = ""
-                    Else
-                        numStr = ""
-                    End If
-                Next k
+                totalPct = SumPercents(ln, False)
 
                 If totalPct = 0 Then GoTo NextLine
 
@@ -418,9 +395,7 @@ NextRes:
     ' --- Create output workbook ---
     Set wbOut = Workbooks.Add(xlWBATWorksheet)
     Set wsOut = wbOut.Sheets(1)
-    On Error Resume Next
-    wsOut.Name = Left("Eng - " & engName, 31)
-    On Error GoTo 0
+    wsOut.Name = SafeSheetName("Eng - " & engName)
 
     ' --- Title ---
     wsOut.Range("A1").Value = "Engagement Timeline - " & engName
@@ -579,14 +554,14 @@ NextRes:
     Next cel
 
     ' Page setup
-    On Error Resume Next
+    On Error Resume Next      ' no printer
     With wsOut.PageSetup
         .Orientation = xlLandscape
         .Zoom = False
         .FitToPagesWide = 1
         .FitToPagesTall = False
     End With
-    On Error GoTo 0
+    On Error GoTo Failed
 
     ' --- Count unique engagements ---
     Dim uniqueJobs As Long
@@ -606,6 +581,12 @@ NextRes:
 
 Cleanup:
     Application.ScreenUpdating = True
-    Application.Calculation = xlCalculationAutomatic
+    Application.Calculation = oldCalc
+    If Len(problem) > 0 Then MsgBox "Stopped: " & problem, vbExclamation, "Extract Jobs by Engagement"
+    Exit Sub
+
+Failed:
+    problem = Err.Description
+    Resume Cleanup
 
 End Sub

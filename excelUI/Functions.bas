@@ -5,7 +5,7 @@ Public Function XFIRSTUSEDCOL(Rng As Range) As Long
     Dim result As Long
     On Error Resume Next
     result = Rng.Find(What:="*", _
-                      After:=Rng.Cells(1), _
+                      After:=Rng.Cells(Rng.Rows.Count, Rng.Columns.Count), _
                       Lookat:=xlPart, _
                       LookIn:=xlFormulas, _
                       SearchOrder:=xlByColumns, _
@@ -61,13 +61,10 @@ Public Function XLASTUSEDROW(Rng As Range) As Long
     If Err.Number <> 0 Then XLASTUSEDROW = 0
 End Function
 
+' The part of rngTarget that is in use, so a whole column or sheet can be selected. Nothing when it is empty.
+' Areas selected with Ctrl stay separate: cells between them are not included.
 Public Function XRELEVANTAREA(rngTarget As Range) As Range
-    Dim firstRow As Long, firstCol As Long, lastRow As Long, lastCol As Long
-    firstRow = XFIRSTUSEDROW(rngTarget)
-    firstCol = XFIRSTUSEDCOL(rngTarget)
-    lastRow = XLASTUSEDROW(rngTarget)
-    lastCol = XLASTUSEDCOL(rngTarget)
-    Set XRELEVANTAREA = Range(Cells(firstRow, firstCol), Cells(lastRow, lastCol))
+    Set XRELEVANTAREA = Application.Intersect(rngTarget, rngTarget.Worksheet.UsedRange)
 End Function
 
 '===== Formatting / inspection helpers =====
@@ -86,12 +83,12 @@ Public Function XGETINDENTLEVEL(targetCell As Range)
 End Function
 
 Public Function XCOUNTCOLOR(CountRange As Range, CountColor As Range)
-    Dim CountColorValue As Long
     Dim TotalCount As Long
     Dim rCell As Range
-    CountColorValue = CountColor.Interior.ColorIndex
+    ' Color tells shades apart, ColorIndex tells white from no fill
     For Each rCell In CountRange
-        If rCell.Interior.ColorIndex = CountColorValue Then
+        If rCell.Interior.Color = CountColor.Cells(1).Interior.Color And _
+           rCell.Interior.ColorIndex = CountColor.Cells(1).Interior.ColorIndex Then
             TotalCount = TotalCount + 1
         End If
     Next rCell
@@ -102,15 +99,12 @@ End Function
 Public Function XEXTRACTAFTER(rngWord As Range, strWord As String) As String
     On Error GoTo ErrorHandler
     Application.Volatile
-    Dim lngStart As Long, lngEnd As Long, tempResult As String
+    Dim lngStart As Long
     lngStart = InStr(1, rngWord, strWord)
     If lngStart = 0 Then
         XEXTRACTAFTER = "Not found": Exit Function
     End If
-    lngEnd = InStr(lngStart + Len(strWord), rngWord, Len(rngWord))
-    If lngEnd = 0 Then lngEnd = Len(rngWord)
-    tempResult = Mid(rngWord, lngStart + Len(strWord), lngEnd - lngStart)
-    XEXTRACTAFTER = Trim(tempResult)
+    XEXTRACTAFTER = Trim(Mid(rngWord, lngStart + Len(strWord)))
     Exit Function
 ErrorHandler:
     XEXTRACTAFTER = Err.Description
@@ -133,7 +127,7 @@ End Function
 
 '===== Hyperlink helper (called by InsertCrossReference) =====
 Public Function XHYPERACTIVE(ByRef Rng As Range)
-    Dim strAddress As String, strTextDisplay As String
+    Dim strAddress As String, strFile As String
     Dim target As Range
     Application.DisplayAlerts = False
     On Error Resume Next
@@ -143,15 +137,14 @@ Public Function XHYPERACTIVE(ByRef Rng As Range)
     On Error GoTo 0
     Application.DisplayAlerts = True
     If Rng Is Nothing Or target Is Nothing Then Exit Function
-    strAddress = Chr(39) & target.Parent.Name & Chr(39) & "!" & target.Address
-    If WorksheetFunction.CountA(Rng) = 0 Then
-        strTextDisplay = target.Parent.Name
+    ' An apostrophe in a sheet name is written twice in an address
+    strAddress = "'" & Replace(target.Worksheet.Name, "'", "''") & "'!" & target.Address
+    If Not target.Worksheet.Parent Is Rng.Worksheet.Parent Then strFile = target.Worksheet.Parent.FullName
+    ' A cell that has something in it keeps it; an empty one gets the name of the sheet
+    If WorksheetFunction.CountA(Rng.Cells(1)) = 0 Then
+        Rng.Worksheet.Hyperlinks.Add Anchor:=Rng, Address:=strFile, SubAddress:=strAddress, _
+                                     TextToDisplay:=target.Worksheet.Name
     Else
-        strTextDisplay = Rng.Value
+        Rng.Worksheet.Hyperlinks.Add Anchor:=Rng, Address:=strFile, SubAddress:=strAddress
     End If
-    With ActiveSheet.Hyperlinks
-        .Add Anchor:=Rng, Address:="", SubAddress:=strAddress, TextToDisplay:=strTextDisplay
-    End With
 End Function
-
-

@@ -1,106 +1,111 @@
 Sub CaseProper()
 
     On Error GoTo ErrorHandler
-    
+
     Dim Rng As Range
-    Set Rng = Selection
-    
+    Dim c As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
+
     Application.ScreenUpdating = False
-    For Each cell In XRELEVANTAREA(Rng)
-        cell.Value = StrConv(cell, vbProperCase)
-    Next cell
-    Application.ScreenUpdating = True
-    
+    For Each c In Rng
+        If IsText(c) Then WriteText c, StrConv(c.Value, vbProperCase), False
+    Next c
+
     SaveSetting "ExcelUI", "Preferences", "LastSelCase", "Proper"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-        
+    EndMacro
+
 End Sub
 
 Sub CaseSentence()
 
     On Error GoTo ErrorHandler
-    
+
     Dim Rng As Range
-    Dim WorkRng As Range
-    Set WorkRng = Application.Selection
-    
+    Dim c As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
+
     Application.ScreenUpdating = False
-    For Each Rng In XRELEVANTAREA(WorkRng)
-        xValue = Rng.Value
-        xStart = True
-        For i = 1 To VBA.Len(xValue)
-            ch = Mid(xValue, i, 1)
-            Select Case ch
-                Case "."
-                xStart = True
-                Case "?"
-                xStart = True
-                Case "a" To "z"
-                If xStart Then
-                    ch = UCase(ch)
-                    xStart = False
-                End If
-                Case "A" To "Z"
-                If xStart Then
-                    xStart = False
-                Else
-                    ch = LCase(ch)
-                End If
-            End Select
-            Mid(xValue, i, 1) = ch
-        Next
-        Rng.Value = xValue
-    Next
-    Application.ScreenUpdating = True
-    
+    For Each c In Rng
+        If IsText(c) Then WriteText c, SentenceCase(c.Value), False
+    Next c
+
     SaveSetting "ExcelUI", "Preferences", "LastSelCase", "Sentence"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
+
+Private Function SentenceCase(ByVal s As String) As String
+
+    Dim i As Long
+    Dim ch As String
+    Dim atStart As Boolean
+
+    atStart = True
+    For i = 1 To Len(s)
+        ch = Mid(s, i, 1)
+        Select Case ch
+            Case ".", "?", "!"
+                atStart = True
+            Case "a" To "z"
+                If atStart Then ch = UCase(ch)
+                atStart = False
+            Case "A" To "Z"
+                If Not atStart Then ch = LCase(ch)
+                atStart = False
+        End Select
+        Mid(s, i, 1) = ch
+    Next i
+    SentenceCase = s
+
+End Function
 
 Sub CaseUpper()
 
     On Error GoTo ErrorHandler
-    
+
     Dim Rng As Range
-    Set Rng = Selection
-    
+    Dim c As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
+
     Application.ScreenUpdating = False
-    For Each cell In XRELEVANTAREA(Rng)
-        cell.Value = UCase(cell)
-    Next cell
-    Application.ScreenUpdating = True
-    
+    For Each c In Rng
+        If IsText(c) Then WriteText c, UCase(c.Value), False
+    Next c
+
     SaveSetting "ExcelUI", "Preferences", "LastSelCase", "Upper"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub CellTrim()
 
     On Error GoTo ErrorHandler
-    
+
     Dim Rng As Range
-    Set Rng = Selection
-    
+    Dim c As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
+
     Application.ScreenUpdating = False
-    For Each cell In XRELEVANTAREA(Rng)
-        cell.Value = Trim(cell)
-    Next cell
-    Application.ScreenUpdating = True
+    For Each c In Rng
+        If IsText(c) Then WriteText c, Trim(c.Value), True
+    Next c
 
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub ETLSAM()
@@ -110,8 +115,8 @@ Sub ETLSAM()
     Dim lastRow, lastCol As Long
     Dim strEGA As String
     
-    lastRow = ActiveSheet.UsedRange.Rows.Count
-    lastCol = ActiveSheet.UsedRange.Columns.Count
+    lastRow = ActiveSheet.UsedRange.Row + ActiveSheet.UsedRange.Rows.Count - 1
+    lastCol = ActiveSheet.UsedRange.Column + ActiveSheet.UsedRange.Columns.Count - 1
     
     Set rngTitle = ActiveSheet.Range("A2")
     Set rngA = ActiveSheet.UsedRange
@@ -162,8 +167,8 @@ Sub ETLTB()
     Dim lastRow, lastCol As Long
     Dim strEGA As String
     
-    lastRow = ActiveSheet.UsedRange.Rows.Count
-    lastCol = ActiveSheet.UsedRange.Columns.Count
+    lastRow = ActiveSheet.UsedRange.Row + ActiveSheet.UsedRange.Rows.Count - 1
+    lastCol = ActiveSheet.UsedRange.Column + ActiveSheet.UsedRange.Columns.Count - 1
     
     Set rngTitle = ActiveSheet.Range("A1")
     Set rngA = ActiveSheet.UsedRange
@@ -216,24 +221,22 @@ End Sub
 Sub FormatAccounting()
 
     On Error GoTo ErrorHandler
-    
-    Dim rngSelection As Range, rngB As Range
-    Set rngSelection = Selection
+
+    Dim Rng As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
 
     Application.ScreenUpdating = False
-    For Each c In XRELEVANTAREA(rngSelection)
-        c.WrapText = False
-        c.HorizontalAlignment = xlRight
-        c.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
-    Next c
-    Application.ScreenUpdating = True
-    
+    Rng.WrapText = False
+    Rng.HorizontalAlignment = xlRight
+    Rng.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
+
     SaveSetting "ExcelUI", "Preferences", "LastSelNumber", "Accounting"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-        
+    EndMacro
+
 End Sub
 
 Sub FormatCellRed()
@@ -241,7 +244,7 @@ Sub FormatCellRed()
     On Error GoTo ErrorHandler
     
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
     Rng.Interior.Color = RGB(122, 24, 24)
@@ -249,44 +252,44 @@ Sub FormatCellRed()
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
 Sub FormatDateDDMMM()
 
     On Error GoTo ErrorHandler
-    
-    Dim rngSelection As Range
-    Set rngSelection = Selection
 
-    For Each c In XRELEVANTAREA(rngSelection)
-        c.WrapText = False
-        c.HorizontalAlignment = xlCenter
-        c.NumberFormat = "dd-mmm-yy"
-    Next c
-    
+    Dim Rng As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
+
+    Application.ScreenUpdating = False
+    Rng.WrapText = False
+    Rng.HorizontalAlignment = xlCenter
+    Rng.NumberFormat = "dd-mmm-yy"
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub FormatDateDDMMYY()
 
     On Error GoTo ErrorHandler
-    
-    Dim rngSelection As Range
-    Set rngSelection = Selection
 
-    For Each c In XRELEVANTAREA(rngSelection)
-        c.WrapText = False
-        c.HorizontalAlignment = xlCenter
-        c.NumberFormat = "dd/mm/yy"
-    Next c
-    
+    Dim Rng As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
+
+    Application.ScreenUpdating = False
+    Rng.WrapText = False
+    Rng.HorizontalAlignment = xlCenter
+    Rng.NumberFormat = "dd/mm/yy"
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub FormatFontBlue()
@@ -294,14 +297,14 @@ Sub FormatFontBlue()
     On Error GoTo ErrorHandler
     
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
     Rng.Font.Color = RGB(0, 112, 192)
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -310,14 +313,14 @@ Sub FormatFontGreen()
     On Error GoTo ErrorHandler
     
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
     Rng.Font.Color = RGB(0, 176, 80)
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -326,14 +329,14 @@ Sub FormatFontOrange()
     On Error GoTo ErrorHandler
     
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
     Rng.Font.Color = RGB(237, 125, 49)
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -341,7 +344,7 @@ Sub FormatHighlightGreen()
 
     On Error GoTo ErrorHandler
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
     Rng.Interior.Color = RGB(204, 255, 204)
@@ -351,14 +354,14 @@ Sub FormatHighlightGreen()
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
 
 ErrorHandler:
-    Exit Sub
+    EndMacro
 End Sub
 
 Sub FormatHighlightRed()
 
     On Error GoTo ErrorHandler
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
     Rng.Interior.Color = RGB(255, 204, 204)
@@ -368,14 +371,14 @@ Sub FormatHighlightRed()
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
 
 ErrorHandler:
-    Exit Sub
+    EndMacro
 End Sub
 
 Sub FormatHighlightYellow()
 
     On Error GoTo ErrorHandler
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
     Rng.Interior.Color = RGB(255, 255, 0)
@@ -385,17 +388,17 @@ Sub FormatHighlightYellow()
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
 End Sub
 
 Sub FormatHighlightReset()
 
     On Error GoTo ErrorHandler
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
-    Rng.Interior.Color = xlNone
+    Rng.Interior.Pattern = xlNone
     Rng.Font.Color = RGB(0, 0, 0)
     Application.ScreenUpdating = True
     
@@ -403,288 +406,204 @@ Sub FormatHighlightReset()
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
 End Sub
 
 Sub FormatTableBordersGrey()
 
     On Error GoTo ErrorHandler
-    
-    Selection.Borders(xlDiagonalDown).LineStyle = xlNone
-    Selection.Borders(xlDiagonalUp).LineStyle = xlNone
-    With Selection.Borders(xlEdgeLeft)
-        .LineStyle = xlContinuous
-        .ColorIndex = 0
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlEdgeTop)
-        .LineStyle = xlContinuous
-        .ColorIndex = 0
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlEdgeBottom)
-        .LineStyle = xlContinuous
-        .ColorIndex = 0
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlEdgeRight)
-        .LineStyle = xlContinuous
-        .ColorIndex = 0
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlInsideVertical)
-        .LineStyle = xlContinuous
-        .ColorIndex = 0
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlInsideHorizontal)
-        .LineStyle = xlContinuous
-        .ColorIndex = 0
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    Selection.Borders(xlDiagonalDown).LineStyle = xlNone
-    Selection.Borders(xlDiagonalUp).LineStyle = xlNone
-    With Selection.Borders(xlEdgeLeft)
-        .LineStyle = xlContinuous
-        .ThemeColor = 1
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlEdgeTop)
-        .LineStyle = xlContinuous
-        .ThemeColor = 1
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlEdgeBottom)
-        .LineStyle = xlContinuous
-        .ThemeColor = 1
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlEdgeRight)
-        .LineStyle = xlContinuous
-        .ThemeColor = 1
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlInsideVertical)
-        .LineStyle = xlContinuous
-        .ThemeColor = 1
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    With Selection.Borders(xlInsideHorizontal)
-        .LineStyle = xlContinuous
-        .ThemeColor = 1
-        .TintAndShade = -0.249946592608417
-        .Weight = xlThin
-    End With
-    
+
+    Dim area As Range
+    Dim side As Variant
+
+    Application.ScreenUpdating = False
+    For Each area In SelectedCells().Areas
+        area.Borders(xlDiagonalDown).LineStyle = xlNone
+        area.Borders(xlDiagonalUp).LineStyle = xlNone
+        For Each side In Array(xlEdgeLeft, xlEdgeTop, xlEdgeBottom, xlEdgeRight, xlInsideVertical, xlInsideHorizontal)
+            ' One column or one row has no lines inside it that way, and Excel stops on them
+            If Not (side = xlInsideVertical And area.Columns.Count = 1) And _
+               Not (side = xlInsideHorizontal And area.Rows.Count = 1) Then
+                With area.Borders(side)
+                    .LineStyle = xlContinuous
+                    .ThemeColor = 1
+                    .TintAndShade = -0.249946592608417
+                    .Weight = xlThin
+                End With
+            End If
+        Next side
+    Next area
+
 ErrorHandler:
-    Exit Sub
-        
+    EndMacro
+
 End Sub
 
 Sub FormatTextToValue()
 
     On Error GoTo ErrorHandler
-    
-    Dim rngSelection As Range
-    Set rngSelection = Selection
+
+    Dim Rng As Range
+    Dim c As Range
+    Dim s As String
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
 
     Application.ScreenUpdating = False
-    For Each c In XRELEVANTAREA(rngSelection)
-        c.WrapText = False
-        c.HorizontalAlignment = xlLeft
-        c.NumberFormat = "General"
-        c.Value = c.Value
+    Rng.WrapText = False
+    Rng.HorizontalAlignment = xlLeft
+    For Each c In Rng
+        If IsText(c) Then
+            ' FormulaLocal reads the text as if it was typed, so dates follow the settings of the PC
+            s = Trim(Replace(c.Value, Chr(160), " "))
+            If IsNumeric(s) Or IsDate(s) Or (s Like "*#%" And IsNumeric(Replace(s, "%", ""))) Then
+                c.NumberFormat = "General"
+                c.FormulaLocal = s
+            End If
+        ElseIf c.NumberFormat = "@" And Not c.HasFormula Then
+            c.NumberFormat = "General"
+        End If
     Next c
-    Application.ScreenUpdating = True
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub FormulaAbsolute()
-'   Purpose: Convert selected values to absolute
+'   Purpose: Wrap the selected numbers and formulas in ABS, or take that ABS off again
 
     On Error GoTo ErrorHandler
 
     Dim Rng As Range
-    Dim myFormula As String
-    Dim cellValue As Double
-    Set Rng = Selection
-
-    Dim regexTargetText As Object
-    Set regexTargetText = New RegExp
-    With regexTargetText
-    .Pattern = "ABS"
-    .Global = False
-    End With
-
     Dim c As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
+
+    Application.ScreenUpdating = False
     For Each c In Rng
-        If c.HasFormula = True Then
-            myFormula = Right(c.Formula, Len(c.Formula) - 1)
-            If regexTargetText.Test(myFormula) Then
-                myFormula = regexTargetText.Replace(myFormula, "")
-                myFormula = Replace(myFormula, "(", "")
-                myFormula = Replace(myFormula, ")", "")
-                c.Formula = "=" & myFormula
-            Else
-                c.Formula = "=ABS(" & myFormula & ")"
-            End If
-        Else
-            cellValue = c.Value
-            c.Formula = "=ABS(" & cellValue & ")"
-        End If
-        c.WrapText = False
-        c.HorizontalAlignment = xlRight
-        c.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
+        If HasNumber(c) Then c.Formula = "=" & ToggleWrap(FormulaBody(c), "ABS(", ")")
     Next c
-    
+
+    Rng.WrapText = False
+    Rng.HorizontalAlignment = xlRight
+    Rng.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
+
     SaveSetting "ExcelUI", "Preferences", "LastSelNumber", "Absolute"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
+    EndMacro
 
 End Sub
 
 Sub FormulaReverseSign()
+'   Purpose: Change the sign of the selected numbers and formulas
 
     On Error GoTo ErrorHandler
-    
+
     Dim Rng As Range
-    Dim myFormula As String
-    Set Rng = Selection
+    Dim c As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
 
     Application.ScreenUpdating = False
-    For Each c In XRELEVANTAREA(Rng)
-        If c.HasFormula = True Then
-            myFormula = Right(c.Formula, Len(c.Formula) - 1)
-            If Left(myFormula, 1) = "-" Then
-                c.Formula = "=" & Right(myFormula, Len(myFormula) - 1)
-            Else
-                c.Formula = "=-" & myFormula
-            End If
-        Else
-                c.Formula = "=-" & c.Value
-        End If
-        c.WrapText = False
-        c.HorizontalAlignment = xlRight
-        c.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
+    For Each c In Rng
+        If HasNumber(c) Then c.Formula = "=" & Negate(FormulaBody(c))
     Next c
-    Application.ScreenUpdating = True
-    
+
+    Rng.WrapText = False
+    Rng.HorizontalAlignment = xlRight
+    Rng.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
+
     SaveSetting "ExcelUI", "Preferences", "LastSelNumber", "Reverse Sign"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-        
+    EndMacro
+
 End Sub
 
 Sub FormulaRound()
+'   Purpose: Wrap the selected numbers and formulas in ROUNDDOWN, or take that ROUNDDOWN off again
 
     On Error GoTo ErrorHandler
 
     Dim Rng As Range
-    Dim myFormula As String
-    Dim cellValue As Double
-    Set Rng = Selection
-
-    Dim regexTargetText As Object
-    Set regexTargetText = New RegExp
-    With regexTargetText
-    .Pattern = "ROUNDDOWN"
-    .Global = False
-    End With
-
     Dim c As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
+
+    Application.ScreenUpdating = False
     For Each c In Rng
-        If c.HasFormula = True Then
-            myFormula = Right(c.Formula, Len(c.Formula) - 1)
-            If regexTargetText.Test(myFormula) Then
-                myFormula = regexTargetText.Replace(myFormula, "")
-                myFormula = Replace(myFormula, "(", "")
-                myFormula = Replace(myFormula, ",0)", "")
-                c.Formula = "=" & myFormula
-            Else
-                c.Formula = "=ROUNDDOWN(" & myFormula & ",0)"
-            End If
-        Else
-            cellValue = c.Value
-            c.Formula = "=ROUNDDOWN(" & cellValue & ",0)"
-        End If
-        c.WrapText = False
-        c.HorizontalAlignment = xlRight
-        c.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
+        If HasNumber(c) Then c.Formula = "=" & ToggleWrap(FormulaBody(c), "ROUNDDOWN(", ",0)")
     Next c
-    
+
+    Rng.WrapText = False
+    Rng.HorizontalAlignment = xlRight
+    Rng.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
+
     SaveSetting "ExcelUI", "Preferences", "LastSelNumber", "Round"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
+    EndMacro
 
 End Sub
 
 Sub FormulaThousands()
+'   Purpose: Show the selected numbers and formulas in thousands
 
     On Error GoTo ErrorHandler
-    
+
     Dim Rng As Range
-    Dim myFormula As String
-    Set Rng = Selection
+    Dim c As Range
+    Set Rng = XRELEVANTAREA(SelectedCells())
+    If Rng Is Nothing Then Exit Sub
 
     Application.ScreenUpdating = False
-    For Each c In XRELEVANTAREA(Rng)
-        If c.HasFormula = True Then
-            myFormula = Right(c.Formula, Len(c.Formula) - 1)
-            c.Formula = "=ROUND(" & myFormula & "/1000,0)"
-        Else
-            c.Formula = "=ROUND(" & c.Value & "/1000,0)"
-        End If
-        c.WrapText = False
-        c.HorizontalAlignment = xlRight
-        c.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
+    For Each c In Rng
+        If HasNumber(c) Then c.Formula = "=" & "ROUND((" & FormulaBody(c) & ")/1000,0)"
     Next c
-    Application.ScreenUpdating = True
-    
+
+    Rng.WrapText = False
+    Rng.HorizontalAlignment = xlRight
+    Rng.NumberFormat = "_(#,##0_);_((#,##0);_(""-""??_);_(@_)"
+
     SaveSetting "ExcelUI", "Preferences", "LastSelNumber", "Thousands"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-        
+    EndMacro
+
 End Sub
 
 Sub FormulaToValue()
 
     On Error GoTo ErrorHandler
-    
+
+    Dim picked As Range
     Dim Rng As Range
-    Set Rng = Selection
-    
+    Dim area As Range
+
+    Set picked = SelectedCells()
+    Set Rng = XRELEVANTAREA(picked)
+    If Rng Is Nothing Then Exit Sub
+
     Application.ScreenUpdating = False
-    Rng.Copy
-    Rng.PasteSpecial Paste:=xlPasteValues
-    ActiveSheet.Select
+    ' With a filter on, copying takes the visible rows only and would paste them over the hidden ones.
+    ' So each visible block goes on its own, and hidden rows stay as they are
+    If IsFiltered(picked.Worksheet) And Rng.CountLarge > 1 Then Set Rng = Rng.SpecialCells(xlCellTypeVisible)
+    For Each area In Rng.Areas
+        area.Copy
+        area.PasteSpecial Paste:=xlPasteValues
+    Next area
     Application.CutCopyMode = False
-    Application.ScreenUpdating = True
-    
+    picked.Select
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub InsertArrowDown()
@@ -741,57 +660,76 @@ Sub InsertArrowDown()
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
 Sub InsertBlankSheet()
 
-    ActiveSheet.Select
-    Sheets.Add.Name = "SourceData >>>"
-    ActiveSheet.Tab.ColorIndex = 1
-    
-    Cells.Select
-    With Selection.Interior
+    On Error GoTo ErrorHandler
+
+    Dim ws As Worksheet
+    Dim sheetName As String
+    Dim n As Long
+
+    sheetName = "SourceData >>>"
+    n = 1
+    Do While SheetExists(sheetName)
+        n = n + 1
+        sheetName = "SourceData >>> (" & n & ")"
+    Loop
+
+    Set ws = ActiveWorkbook.Worksheets.Add
+    ws.Name = sheetName
+    ws.Tab.ColorIndex = 1
+
+    With ws.Cells.Interior
         .Pattern = xlSolid
         .PatternColorIndex = xlAutomatic
         .ThemeColor = xlThemeColorDark1
         .TintAndShade = -0.249977111117893
         .PatternTintAndShade = 0
     End With
-    Range("B2").Select
-    ActiveCell.FormulaR1C1 = "Intentionally left blank"
-    Range("B2").Select
-    Selection.Font.Italic = True
-    ActiveSheet.Select
-    
+    ws.Range("B2").Value = "Intentionally left blank"
+    ws.Range("B2").Font.Italic = True
+    ws.Range("B2").Select
+
+ErrorHandler:
+    EndMacro
+
 End Sub
 
 Sub InsertColumnWidth()
 
     On Error GoTo ErrorHandler
-    
-    Dim Rng As Range
-    Dim myFormula As String
-    Set Rng = Selection
 
+    Dim area As Range
+    Dim col As Range
+
+    ' The width as a value: a formula that points to its own cell is a circular reference
     Application.ScreenUpdating = False
-    For Each c In Rng
-        c.Formula = "=" & "XCOLUMNWIDTH(" & c.Address & ")"
-        c.WrapText = False
-        c.HorizontalAlignment = xlRight
-        c.NumberFormat = "_(#,##0.0_);_((#,##0.0);_(""-""??_);_(@_)"
-    Next c
-    Application.ScreenUpdating = True
-    
+    For Each area In SelectedCells().Areas
+        For Each col In area.Columns
+            col.Value = col.ColumnWidth
+        Next col
+        area.WrapText = False
+        area.HorizontalAlignment = xlRight
+        area.NumberFormat = "_(#,##0.0_);_((#,##0.0);_(""-""??_);_(@_)"
+    Next area
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub InsertCrossReference()
 
-    Call XHYPERACTIVE(Selection)
+    On Error GoTo ErrorHandler
+
+    Call XHYPERACTIVE(SelectedCells())
+
+ErrorHandler:
+    EndMacro
 
 End Sub
 
@@ -800,7 +738,7 @@ Sub InsertTimestamp()
     On Error GoTo ErrorHandler
     
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
     Rng.Value = Now
@@ -809,7 +747,7 @@ Sub InsertTimestamp()
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -818,7 +756,7 @@ Sub InsertWorkdone()
     On Error GoTo ErrorHandler
     
     Dim Rng As Range
-    Set Rng = Selection
+    Set Rng = SelectedCells()
     
     Application.ScreenUpdating = False
     Rng.Value = "Keys to Workdone:"
@@ -846,7 +784,7 @@ Sub InsertWorkdone()
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -871,7 +809,7 @@ Sub RemoveBlankCells()
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
 
 End Sub
 
@@ -896,7 +834,7 @@ Sub RemoveBlankRows()
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -923,7 +861,7 @@ Sub SheetColumnsFS()
     Application.ScreenUpdating = True
 
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -950,7 +888,7 @@ Sub SheetColumnsNTA4X()
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -969,133 +907,109 @@ Sub SheetColumnsWP()
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
 Sub SheetFontArial()
 
     On Error GoTo ErrorHandler
-    
-    If Not ActiveSheet.ProtectContents Then
-        ActiveSheet.Cells.Font.Name = "Arial"
-        ActiveSheet.Cells.Font.Size = 8
-        ActiveSheet.Activate
-        ActiveWindow.Zoom = 100
-    Else: Exit Sub
-    End If
-    
+
+    SetSheetFont "Arial", 8
     SaveSetting "ExcelUI", "Preferences", "LastShFont", "Arial"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub SheetFontEY()
 
     On Error GoTo ErrorHandler
-    
-    If Not ActiveSheet.ProtectContents Then
-        ActiveSheet.Cells.Font.Name = "EYInterstate Light"
-        ActiveSheet.Cells.Font.Size = 8
-        ActiveSheet.Activate
-        ActiveWindow.Zoom = 100
-    Else: Exit Sub
-    End If
-        
+
+    SetSheetFont "EYInterstate Light", 8
     SaveSetting "ExcelUI", "Preferences", "LastShFont", "EY"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub SheetFontSize8()
 
     On Error GoTo ErrorHandler
-    
-    If ActiveSheet.ProtectContents Then Exit Sub
-    ActiveSheet.Cells.Font.Size = 8
-    ActiveSheet.Activate
-    ActiveWindow.Zoom = 100
-    
+
+    SetSheetFont "", 8
     SaveSetting "ExcelUI", "Preferences", "LastShFontSize", "8"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub SheetFontSize9()
 
     On Error GoTo ErrorHandler
-    
-    If ActiveSheet.ProtectContents Then Exit Sub
-    ActiveSheet.Cells.Font.Size = 9
-    ActiveSheet.Activate
-    ActiveWindow.Zoom = 100
-    
+
+    SetSheetFont "", 9
     SaveSetting "ExcelUI", "Preferences", "LastShFontSize", "9"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub SheetFontSize10()
 
     On Error GoTo ErrorHandler
-    
-    If ActiveSheet.ProtectContents Then Exit Sub
-    ActiveSheet.Cells.Font.Size = 10
-    ActiveSheet.Activate
-    ActiveWindow.Zoom = 100
-    
+
+    SetSheetFont "", 10
     SaveSetting "ExcelUI", "Preferences", "LastShFontSize", "10"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub SheetFontSize11()
 
     On Error GoTo ErrorHandler
-    
-    If ActiveSheet.ProtectContents Then Exit Sub
-    ActiveSheet.Cells.Font.Size = 11
-    ActiveSheet.Activate
-    ActiveWindow.Zoom = 100
-    
+
+    SetSheetFont "", 11
     SaveSetting "ExcelUI", "Preferences", "LastShFontSize", "11"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub SheetFormulaToValue()
 
     On Error GoTo ErrorHandler
-    
+
+    Dim picked As Object
+
+    If IsFiltered(ActiveSheet) Then
+        MsgBox "Clear the filter on this sheet first: the hidden rows would get wrong values.", vbExclamation, "ExcelUI"
+        Exit Sub
+    End If
+
     Application.ScreenUpdating = False
-    ActiveSheet.Cells.Select
-    Selection.Copy
-    Selection.PasteSpecial Paste:=xlPasteValues
-    ActiveSheet.Select
+    Set picked = Selection
+    ActiveSheet.UsedRange.Copy
+    ActiveSheet.UsedRange.PasteSpecial Paste:=xlPasteValues
     Application.CutCopyMode = False
-    Application.ScreenUpdating = True
-    
+    picked.Select
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub SheetPageBreakOff()
@@ -1107,7 +1021,7 @@ Sub SheetPageBreakOff()
     ActiveWindow.DisplayGridlines = False
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -1131,7 +1045,7 @@ Sub SheetRemoveBlankRows()
     Application.ScreenUpdating = True
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
         
 End Sub
 
@@ -1146,7 +1060,7 @@ Sub SheetResetComments()
     Next
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -1154,7 +1068,7 @@ Sub SheetTabBlack()
 
     On Error GoTo ErrorHandler
     
-    Dim ws As Worksheet
+    Dim ws As Object
 
     For Each ws In ActiveWindow.SelectedSheets
          ws.Tab.ColorIndex = 1
@@ -1164,7 +1078,7 @@ Sub SheetTabBlack()
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -1172,7 +1086,7 @@ Sub SheetTabGreen()
 
     On Error GoTo ErrorHandler
     
-    Dim ws As Worksheet
+    Dim ws As Object
 
     For Each ws In ActiveWindow.SelectedSheets
          ws.Tab.ColorIndex = 35
@@ -1182,7 +1096,7 @@ Sub SheetTabGreen()
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
 
 End Sub
 
@@ -1190,7 +1104,7 @@ Sub SheetTabRed()
 
     On Error GoTo ErrorHandler
     
-    Dim ws As Worksheet
+    Dim ws As Object
 
     For Each ws In ActiveWindow.SelectedSheets
          ws.Tab.ColorIndex = 38
@@ -1200,7 +1114,7 @@ Sub SheetTabRed()
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -1208,7 +1122,7 @@ Sub SheetTabReset()
 
     On Error GoTo ErrorHandler
     
-    Dim ws As Worksheet
+    Dim ws As Object
 
     For Each ws In ActiveWindow.SelectedSheets
          ws.Tab.ColorIndex = xlColorIndexNone
@@ -1218,7 +1132,7 @@ Sub SheetTabReset()
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
     
 ErrorHandler:
-    Exit Sub
+    EndMacro
     
 End Sub
 
@@ -1226,7 +1140,7 @@ Sub SheetTabYellow()
 
     On Error GoTo ErrorHandler
     
-    Dim ws As Worksheet
+    Dim ws As Object
 
     For Each ws In ActiveWindow.SelectedSheets
          ws.Tab.ColorIndex = 6
@@ -1236,188 +1150,121 @@ Sub SheetTabYellow()
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
         
 ErrorHandler:
-    Exit Sub
+    EndMacro
 
 End Sub
 
 Sub UnhideSheets()
 
     On Error GoTo ErrorHandler
-    
-    For Each sh In Worksheets: sh.Visible = True: Next sh
-    
+
+    Dim sh As Object
+    For Each sh In ActiveWorkbook.Sheets: sh.Visible = xlSheetVisible: Next sh
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub WorkbookArial()
-  
+
     On Error GoTo ErrorHandler
-    
-    Dim ws As Worksheet
-    Dim sourceSheet As Worksheet
-    Set sourceSheet = ActiveSheet
-    
-    Application.ScreenUpdating = False
-    For Each ws In Worksheets
-         With ws
-            If Not ws.ProtectContents Then
-                .Cells.Font.Name = "Arial"
-                .Cells.Font.Size = 8
-            End If
-         End With
-    Next ws
-    
-    For Each ws In Worksheets
-        If Not ws.ProtectContents Then
-            ws.Activate
-            ActiveWindow.Zoom = 100
-        End If
-    Next
-    Application.ScreenUpdating = True
-    
-    Call sourceSheet.Activate
-    
+
+    SetWorkbookFont "Arial", 8
     SaveSetting "ExcelUI", "Preferences", "LastWbFont", "Arial"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub WorkbookEY()
-    
-    On Error GoTo ErrorHandler
-    
-    Dim ws As Worksheet
-    Dim sourceSheet As Worksheet
-    Set sourceSheet = ActiveSheet
-    
-    Application.ScreenUpdating = False
-    For Each ws In Worksheets
-         With ws
-            If Not ws.ProtectContents Then
-                .Cells.Font.Name = "EYInterstate Light"
-                .Cells.Font.Size = 8
-            End If
-         End With
-    Next ws
-    For Each ws In Worksheets
-        If Not ws.ProtectContents Then
-            ws.Activate
-            ActiveWindow.Zoom = 100
-        End If
-    Next
-    Application.ScreenUpdating = True
-    
-    Call sourceSheet.Activate
 
+    On Error GoTo ErrorHandler
+
+    SetWorkbookFont "EYInterstate Light", 8
     SaveSetting "ExcelUI", "Preferences", "LastWbFont", "EY"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
-    
+    EndMacro
+
 End Sub
 
 Sub WorkbookPageBreakOff()
-  
+
     On Error GoTo ErrorHandler
-    
+
     Dim ws As Worksheet
-    Dim sourceSheet As Worksheet
+    Dim sourceSheet As Object
     Set sourceSheet = ActiveSheet
-    
+
     Application.ScreenUpdating = False
     For Each ws In Worksheets
-         With ws
-            If Not ws.ProtectContents Then
-                ws.DisplayPageBreaks = False
-                ws.Activate
-                ActiveWindow.DisplayGridlines = False
-            End If
-         End With
+        ' A hidden sheet cannot be shown in the window, and gridlines are a setting of the window
+        If Not ws.ProtectContents Then ws.DisplayPageBreaks = False
+        If ws.Visible = xlSheetVisible Then
+            ws.Activate
+            ActiveWindow.DisplayGridlines = False
+        End If
     Next ws
-    Application.ScreenUpdating = True
-    
-    Call sourceSheet.Activate
+    sourceSheet.Activate
 
 ErrorHandler:
-    Exit Sub
-           
+    EndMacro
+
 End Sub
 
 Sub WorkbookFontSize8()
 
-    Dim ws As Worksheet
-
     On Error GoTo ErrorHandler
-    
-    For Each ws In ActiveWorkbook.Worksheets
-        ws.Cells.Font.Size = 8
-    Next ws
 
+    SetWorkbookFont "", 8
     SaveSetting "ExcelUI", "Preferences", "LastWbFontSize", "8"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
+    EndMacro
 
 End Sub
 
 Sub WorkbookFontSize9()
 
-    Dim ws As Worksheet
-
     On Error GoTo ErrorHandler
-    
-    For Each ws In ActiveWorkbook.Worksheets
-        ws.Cells.Font.Size = 9
-    Next ws
 
+    SetWorkbookFont "", 9
     SaveSetting "ExcelUI", "Preferences", "LastWbFontSize", "9"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
+    EndMacro
 
 End Sub
 
 Sub WorkbookFontSize10()
 
-    Dim ws As Worksheet
-
     On Error GoTo ErrorHandler
-    
-    For Each ws In ActiveWorkbook.Worksheets
-        ws.Cells.Font.Size = 10
-    Next ws
 
+    SetWorkbookFont "", 10
     SaveSetting "ExcelUI", "Preferences", "LastWbFontSize", "10"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
+    EndMacro
 
 End Sub
 
 Sub WorkbookFontSize11()
 
-    Dim ws As Worksheet
-
     On Error GoTo ErrorHandler
-    
-    For Each ws In ActiveWorkbook.Worksheets
-        ws.Cells.Font.Size = 11
-    Next ws
 
+    SetWorkbookFont "", 11
     SaveSetting "ExcelUI", "Preferences", "LastWbFontSize", "11"
     If Not RibbonUI Is Nothing Then RibbonUI.Invalidate
-    
+
 ErrorHandler:
-    Exit Sub
+    EndMacro
 
 End Sub
 
@@ -1502,4 +1349,195 @@ Sub RunSelCaseRepeat()
         Case "Upper":    CaseUpper
         Case "Sentence": CaseSentence
     End Select
+End Sub
+
+'===== Helpers =====
+
+' Every macro ends here, also after an error: Err still holds it
+Private Sub EndMacro()
+    Dim problem As String
+    If Err.Number <> 0 Then problem = Err.Description
+    Application.ScreenUpdating = True
+    If Len(problem) > 0 Then MsgBox problem, vbExclamation, "ExcelUI"
+End Sub
+
+Private Function SelectedCells() As Range
+    If TypeName(Selection) <> "Range" Then Err.Raise vbObjectError + 513, "ExcelUI", "Select one or more cells first."
+    Set SelectedCells = Selection
+End Function
+
+Private Function SheetExists(ByVal sheetName As String) As Boolean
+    Dim sh As Object
+    For Each sh In ActiveWorkbook.Sheets
+        If StrComp(sh.Name, sheetName, vbTextCompare) = 0 Then SheetExists = True
+    Next sh
+End Function
+
+' True when a filter hides rows: of the sheet itself or of a table on it
+Private Function IsFiltered(ws As Object) As Boolean
+    Dim lo As ListObject
+    IsFiltered = ws.FilterMode
+    For Each lo In ws.ListObjects
+        If Not lo.AutoFilter Is Nothing Then
+            If lo.AutoFilter.FilterMode Then IsFiltered = True
+        End If
+    Next lo
+End Function
+
+' Typed text: not a formula, number, date or error
+Private Function IsText(c As Range) As Boolean
+    If c.HasFormula Then Exit Function
+    IsText = (VarType(c.Value) = vbString)
+End Function
+
+' Puts changed text back and keeps it text: Excel would turn 007 into 7 and 1-2 into a date.
+' With numbersAllowed, text that is a plain number (" 1,230") becomes that number.
+Private Sub WriteText(c As Range, ByVal s As String, ByVal numbersAllowed As Boolean)
+    Dim nf As String
+
+    If s = c.Value Then Exit Sub
+    If numbersAllowed And IsNumeric(s) And Len(s) <= 15 Then
+        If Not (s Like "0#*") And Not (s Like "*[!0-9.,+-]*") Then
+            c.Value = s
+            Exit Sub
+        End If
+    End If
+    nf = c.NumberFormat
+    If nf = "@" Then
+        c.Value = s
+    ElseIf InStr("=+-@'", Left(s & " ", 1)) > 0 Or c.PrefixCharacter = "'" Then
+        c.Value = "'" & s
+    Else
+        c.Value = s
+        If VarType(c.Value) <> vbString And Len(s) > 0 Then
+            c.NumberFormat = nf
+            c.Value = "'" & s
+        End If
+    End If
+End Sub
+
+' Cells the formula macros work on: a number, or a formula that is not part of an array
+Private Function HasNumber(c As Range) As Boolean
+    If c.HasFormula Then
+        HasNumber = Not c.HasArray
+    Else
+        HasNumber = (VarType(c.Value) = vbDouble Or VarType(c.Value) = vbCurrency)
+    End If
+End Function
+
+' The formula without its =, or the number the way a formula writes it (a point, whatever the PC uses)
+Private Function FormulaBody(c As Range) As String
+    If c.HasFormula Then
+        FormulaBody = Mid(c.Formula, 2)
+    Else
+        FormulaBody = Trim(Str(c.Value))
+    End If
+End Function
+
+' head & f & tail, or f without them when they already go around all of it
+Private Function ToggleWrap(ByVal f As String, ByVal head As String, ByVal tail As String) As String
+    Dim inner As String
+
+    ToggleWrap = head & f & tail
+    If Len(f) <= Len(head) + Len(tail) Then Exit Function
+    If UCase(Left(f, Len(head))) <> head Or Right(f, Len(tail)) <> tail Then Exit Function
+    inner = Mid(f, Len(head) + 1, Len(f) - Len(head) - Len(tail))
+    ' ABS(A1)+ABS(B1) starts and ends the same way, but its first bracket closes in the middle
+    If ClosingBracket(f, Len(head)) = Len(f) Then ToggleWrap = inner
+End Function
+
+' f with the other sign: -(A1+B1) for A1+B1, and back
+Private Function Negate(ByVal f As String) As String
+    If Left(f, 2) = "-(" Then
+        If ClosingBracket(f, 2) = Len(f) Then
+            Negate = Mid(f, 3, Len(f) - 3)
+            Exit Function
+        End If
+    End If
+    If Left(f, 1) = "-" And IsProduct(Mid(f, 2)) Then
+        Negate = Mid(f, 2)
+    ElseIf IsProduct(f) Then
+        Negate = "-" & f
+    Else
+        Negate = "-(" & f & ")"
+    End If
+End Function
+
+' True when a minus in front of f changes the sign of all of it: no + - ^ & = < > or space outside brackets
+Private Function IsProduct(ByVal f As String) As Boolean
+    Dim i As Long, depth As Long
+    Dim ch As String, quote As String
+
+    For i = 1 To Len(f)
+        ch = Mid(f, i, 1)
+        If Len(quote) > 0 Then
+            If ch = quote Then quote = ""
+        Else
+            Select Case ch
+                Case """", "'": quote = ch
+                Case "(", "[", "{": depth = depth + 1
+                Case ")", "]", "}": depth = depth - 1
+                Case "+", "-", "^", "&", "=", "<", ">", " "
+                    If depth = 0 Then Exit Function
+            End Select
+        End If
+    Next i
+    IsProduct = True
+End Function
+
+' Position of the bracket that closes the one at openAt; brackets in quotes do not count
+Private Function ClosingBracket(ByVal f As String, ByVal openAt As Long) As Long
+    Dim i As Long, depth As Long
+    Dim ch As String, quote As String
+
+    For i = openAt To Len(f)
+        ch = Mid(f, i, 1)
+        If Len(quote) > 0 Then
+            If ch = quote Then quote = ""
+        ElseIf ch = """" Or ch = "'" Then
+            quote = ch
+        ElseIf ch = "(" Then
+            depth = depth + 1
+        ElseIf ch = ")" Then
+            depth = depth - 1
+            If depth = 0 Then
+                ClosingBracket = i
+                Exit Function
+            End If
+        End If
+    Next i
+End Function
+
+' Font and size of the active sheet; an empty font name keeps the font
+Private Sub SetSheetFont(ByVal fontName As String, ByVal fontSize As Double)
+    If ActiveSheet.ProtectContents Then Err.Raise vbObjectError + 514, "ExcelUI", "This sheet is protected. Unprotect it first."
+    Application.ScreenUpdating = False
+    If Len(fontName) > 0 Then ActiveSheet.Cells.Font.Name = fontName
+    ActiveSheet.Cells.Font.Size = fontSize
+    ActiveWindow.Zoom = 100
+End Sub
+
+' The same for every sheet that is not protected. Hidden sheets get the font too, but no zoom: that is
+' a setting of the window, and a hidden sheet cannot be shown in it
+Private Sub SetWorkbookFont(ByVal fontName As String, ByVal fontSize As Double)
+    Dim ws As Worksheet
+    Dim sourceSheet As Object
+    Dim skipped As Long
+
+    Set sourceSheet = ActiveSheet
+    Application.ScreenUpdating = False
+    For Each ws In ActiveWorkbook.Worksheets
+        If ws.ProtectContents Then
+            skipped = skipped + 1
+        Else
+            If Len(fontName) > 0 Then ws.Cells.Font.Name = fontName
+            ws.Cells.Font.Size = fontSize
+            If Len(fontName) > 0 And ws.Visible = xlSheetVisible Then
+                ws.Activate
+                ActiveWindow.Zoom = 100
+            End If
+        End If
+    Next ws
+    sourceSheet.Activate
+    If skipped > 0 Then MsgBox skipped & " protected sheet(s) left as they are.", vbInformation, "ExcelUI"
 End Sub

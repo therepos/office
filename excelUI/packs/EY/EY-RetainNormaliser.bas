@@ -16,7 +16,7 @@
 '   - GREEN if the week's booking is  < 70%
 '
 ' "Booking" is measured the same way as the availability report
-' (ExtractTotalPercent in module EYRetain): BD (Business
+' (SumPercents in EY-RetainAvailability): BD (Business
 ' Development) is treated as non-chargeable / available and does
 ' NOT count towards the 70%. Set USE_BD_EXCLUDED_BOOKING = False
 ' to instead count every percentage in the cell.
@@ -46,6 +46,10 @@ Sub NormaliseRetainColours()
         Exit Sub
     End If
 
+    If TypeName(ActiveSheet) <> "Worksheet" Then
+        MsgBox "Switch to the Retain tab and try again.", vbExclamation, "Retain Colour Normaliser"
+        Exit Sub
+    End If
     Set ws = ActiveSheet
 
     ' ============================================================
@@ -149,9 +153,9 @@ FoundDates:
                     If IsError(cell.Value) Then
                         booking = 0
                     ElseIf USE_BD_EXCLUDED_BOOKING Then
-                        booking = ExtractTotalPercent(CStr(cell.Value & ""))
+                        booking = SumPercents(CStr(cell.Value & ""), True)
                     Else
-                        booking = RawTotalPercent(CStr(cell.Value & ""))
+                        booking = SumPercents(CStr(cell.Value & ""), False)
                     End If
 
                     If booking >= COLOUR_THRESHOLD Then
@@ -204,46 +208,4 @@ Private Function IsAmberish(ByVal clr As Long) As Boolean
     IsAmberish = (R >= 200) And (B <= 150) And _
                  (G >= 100) And (G <= 220) And _
                  (R > G) And (G > B)
-End Function
-
-' --- Booking total counting EVERY percentage (BD included) ---
-' Used only when USE_BD_EXCLUDED_BOOKING = False. Mirrors the
-' original ExtractTotalPercent behaviour before BD exclusion.
-Private Function RawTotalPercent(ByVal cellText As String) As Long
-    Dim total As Long, i As Long
-    Dim numStr As String, ch As String
-    total = 0
-    numStr = ""
-
-    If Len(Trim(cellText)) = 0 Then
-        RawTotalPercent = 0
-        Exit Function
-    End If
-
-    If IsNumeric(cellText) Then
-        Dim v As Double
-        v = CDbl(cellText)
-        If v = 0 Then
-            RawTotalPercent = 0
-        ElseIf v > 0 And v <= 1 Then
-            RawTotalPercent = CLng(v * 100)
-        Else
-            RawTotalPercent = CLng(v)
-        End If
-        Exit Function
-    End If
-
-    For i = 1 To Len(cellText)
-        ch = Mid(cellText, i, 1)
-        If ch >= "0" And ch <= "9" Then
-            numStr = numStr & ch
-        ElseIf ch = "%" And Len(numStr) > 0 Then
-            total = total + CLng(numStr)
-            numStr = ""
-        Else
-            numStr = ""
-        End If
-    Next i
-
-    RawTotalPercent = total
 End Function

@@ -100,29 +100,48 @@ End Function
 Private Sub ResetFormat(slides As Object)
     Dim sld As Slide
     Dim shp As Shape
-    Dim tf As TextFrame2
-    Dim r As Long
 
-    On Error Resume Next
     For Each sld In slides
         For Each shp In sld.Shapes
-            If shp.HasTextFrame Then
-                Set tf = shp.TextFrame2
-                If tf.HasText Then
-                    For r = 1 To tf.TextRange.Runs.Count
-                        With tf.TextRange.Runs(r).Font
-                            .Bold = msoFalse
-                            .Italic = msoFalse
-                            .UnderlineStyle = msoNoUnderline
-                            .Strike = msoNoStrike
-                            .Subscript = msoFalse
-                            .Superscript = msoFalse
-                        End With
-                    Next r
-                End If
-            End If
+            ResetShapeFormat shp
         Next shp
     Next sld
+End Sub
+
+' Also inside groups and tables
+Private Sub ResetShapeFormat(shp As Shape)
+    Dim child As Shape
+    Dim r As Long, c As Long
+
+    On Error Resume Next
+    If shp.Type = msoGroup Then
+        For Each child In shp.GroupItems
+            ResetShapeFormat child
+        Next child
+    ElseIf shp.HasTable Then
+        For r = 1 To shp.Table.Rows.Count
+            For c = 1 To shp.Table.Columns.Count
+                ResetTextFormat shp.Table.Cell(r, c).Shape.TextFrame2
+            Next c
+        Next r
+    ElseIf shp.HasTextFrame Then
+        ResetTextFormat shp.TextFrame2
+    End If
+    On Error GoTo 0
+End Sub
+
+Private Sub ResetTextFormat(tf As TextFrame2)
+    On Error Resume Next
+    If tf.HasText Then
+        With tf.TextRange.Font
+            .Bold = msoFalse
+            .Italic = msoFalse
+            .UnderlineStyle = msoNoUnderline
+            .Strike = msoNoStrike
+            .Subscript = msoFalse
+            .Superscript = msoFalse
+        End With
+    End If
     On Error GoTo 0
 End Sub
 
@@ -189,31 +208,15 @@ End Sub
 
 Private Sub ResetHyperlinks(slides As Object)
     Dim sld As Slide
-    Dim shp As Shape
-    Dim tf As TextFrame
-    Dim tr As TextRange
     Dim i As Long
 
+    ' All links of the slide: on text, shapes, pictures, in tables and in groups. From the last one,
+    ' as each deleted link moves the ones after it
     On Error Resume Next
     For Each sld In slides
-        For Each shp In sld.Shapes
-            If shp.ActionSettings(ppMouseClick).Hyperlink.Address <> "" Then
-                shp.ActionSettings(ppMouseClick).Hyperlink.Address = ""
-                shp.ActionSettings(ppMouseClick).Hyperlink.SubAddress = ""
-            End If
-
-            If shp.HasTextFrame Then
-                Set tf = shp.TextFrame
-                If tf.HasText Then
-                    Set tr = tf.TextRange
-                    For i = tr.ActionSettings.Count To 1 Step -1
-                        tr.ActionSettings(i).Hyperlink.Address = ""
-                        tr.ActionSettings(i).Hyperlink.SubAddress = ""
-                    Next i
-                End If
-            End If
-        Next shp
+        For i = sld.Hyperlinks.Count To 1 Step -1
+            sld.Hyperlinks(i).Delete
+        Next i
     Next sld
     On Error GoTo 0
 End Sub
-
