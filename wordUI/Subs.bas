@@ -8,10 +8,10 @@ Option Explicit
 ' Contents:
 '   - DocFontSizeDecrease / DocFontSizeIncrease
 '   - DocFontBlueToBlack
-'   - DocSpacingSingle
+'   - DocSpacingSingle / SelSpacingSingle
 '   - SelListAlphaRoman
 '   - RunPresetFontArial / RunPresetFontEY / RunPresetFontTimes /
-'     RunPresetFontCalibri / RunPresetFontRepeat
+'     RunPresetFontCalibri
 '   - SelFormatNumDecimal / SelFormatNumNoDecimal / SelFormatNumDollar /
 '     SelFormatNumRepeat
 '   - SelFormatDateShort / SelFormatDateLong / SelFormatDateRepeat
@@ -246,17 +246,31 @@ Sub DocSpacingSingle()
     Dim story As Variant
 
     Application.ScreenUpdating = False
+    Application.UndoRecord.StartCustomRecord "Single spacing"
     For Each story In DocStories(False)
-        With story.ParagraphFormat
-            .SpaceBeforeAuto = False
-            .SpaceBefore = 0
-            .SpaceAfterAuto = False
-            .SpaceAfter = 0
-            .LineSpacingRule = wdLineSpaceSingle
-        End With
+        SetSingleSpacing story.ParagraphFormat
     Next story
+    Application.UndoRecord.EndCustomRecord
     Application.ScreenUpdating = True
 
+End Sub
+
+' The selected paragraphs, or the one the cursor is in
+Sub SelSpacingSingle()
+    Application.UndoRecord.StartCustomRecord "Single spacing"
+    SetSingleSpacing Selection.ParagraphFormat
+    Application.UndoRecord.EndCustomRecord
+End Sub
+
+' Single line spacing and no gaps between the paragraphs
+Private Sub SetSingleSpacing(ByVal pf As ParagraphFormat)
+    With pf
+        .SpaceBeforeAuto = False
+        .SpaceBefore = 0
+        .SpaceAfterAuto = False
+        .SpaceAfter = 0
+        .LineSpacingRule = wdLineSpaceSingle
+    End With
 End Sub
 
 
@@ -329,27 +343,19 @@ End Sub
 ' ===== FONT PRESET ===========================================================
 
 Public Sub RunPresetFontArial()
-    SavePref "LastFont", "Arial"
     ApplyFontToDocument "Arial"
 End Sub
 
 Public Sub RunPresetFontEY()
-    SavePref "LastFont", "EYInterstate Light"
     ApplyFontToDocument "EYInterstate Light"
 End Sub
 
 Public Sub RunPresetFontTimes()
-    SavePref "LastFont", "Times New Roman"
     ApplyFontToDocument "Times New Roman"
 End Sub
 
 Public Sub RunPresetFontCalibri()
-    SavePref "LastFont", "Calibri"
     ApplyFontToDocument "Calibri"
-End Sub
-
-Public Sub RunPresetFontRepeat()
-    ApplyFontToDocument GetPref("LastFont", "Arial")
 End Sub
 
 Private Sub ApplyFontToDocument(f As String)
