@@ -12,10 +12,14 @@ Option Explicit
 
 Private Const LARGE_DECK As Long = 60           ' slides
 
-Private m_us() As String
-Private m_uk() As String
 Private m_totalReplaced As Long
 Private m_busy As Boolean
+Private m_slide As Long                         ' the slide being converted
+Private m_shown As Single                       ' when it was last shown
+
+Public Function ConvertIsRunning() As Boolean
+    ConvertIsRunning = m_busy
+End Function
 
 Public Sub ConvertUStoUK()
 
@@ -23,7 +27,6 @@ Public Sub ConvertUStoUK()
     Dim shp As Shape
     Dim slideCount As Long
     Dim startSlide As Long
-    Dim shown As Single
     Dim problem As String
 
     If m_busy Then Exit Sub                     ' pressed again while it runs
@@ -39,14 +42,10 @@ Public Sub ConvertUStoUK()
     m_busy = True
     startSlide = CurrentSlide()
     On Error GoTo CleanUp
-    LoadSpellings m_us, m_uk
-    shown = Timer
+    m_shown = Timer
 
     For Each sld In ActivePresentation.Slides
-        If Abs(Timer - shown) > 1 Then
-            ShowSlide sld.SlideIndex
-            shown = Timer
-        End If
+        m_slide = sld.SlideIndex
         For Each shp In sld.Shapes
             ProcessShape shp
         Next shp
@@ -74,6 +73,13 @@ Private Function CurrentSlide() As Long
     CurrentSlide = ActiveWindow.View.Slide.SlideIndex
 End Function
 
+' Once a second: brings the slide being converted into the window
+Private Sub ShowProgress()
+    If Abs(Timer - m_shown) < 1 Then Exit Sub
+    ShowSlide m_slide
+    m_shown = Timer
+End Sub
+
 ' DoEvents redraws the window and keeps Windows from calling PowerPoint "Not Responding"
 Private Sub ShowSlide(ByVal index As Long)
     On Error Resume Next
@@ -85,6 +91,7 @@ End Sub
 Private Sub ProcessShape(shp As Shape)
 
     Dim child As Shape
+    Dim tbl As Table
     Dim r As Long, c As Long
 
     If shp.Type = msoGroup Then
@@ -92,9 +99,10 @@ Private Sub ProcessShape(shp As Shape)
             ProcessShape child
         Next child
     ElseIf shp.HasTable Then
-        For r = 1 To shp.Table.Rows.Count
-            For c = 1 To shp.Table.Columns.Count
-                ConvertFrame shp.Table.Cell(r, c).Shape.TextFrame
+        Set tbl = shp.Table
+        For r = 1 To tbl.Rows.Count
+            For c = 1 To tbl.Columns.Count
+                ConvertFrame tbl.Cell(r, c).Shape.TextFrame
             Next c
         Next r
     ElseIf shp.HasTextFrame Then
@@ -105,15 +113,19 @@ End Sub
 
 Private Sub ConvertFrame(tf As TextFrame)
 
+    Dim us() As String, uk() As String
     Dim lowerText As String
     Dim names As Collection
-    Dim i As Long
+    Dim i As Long, n As Long
 
+    ShowProgress
     If Not tf.HasText Then Exit Sub
     lowerText = LCase$(tf.TextRange.Text)
+    n = SpellingsIn(lowerText, us, uk)
+    If n = 0 Then Exit Sub
     Set names = KeptNamesIn(lowerText)
-    For i = 0 To UBound(m_us)
-        If InStr(1, lowerText, m_us(i), vbBinaryCompare) > 0 Then ReplaceWord tf, m_us(i), m_uk(i), names
+    For i = 1 To n
+        ReplaceWord tf, us(i), uk(i), names
     Next i
 
 End Sub

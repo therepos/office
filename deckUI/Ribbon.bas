@@ -9,6 +9,10 @@ Public Sub RunByName(control As IRibbonControl)
     Dim macro As String
     macro = control.Tag
     If Len(macro) = 0 Then macro = control.Id
+    If ConvertIsRunning() Then
+        MsgBox "US to UK is still running. Please wait for its final message.", vbInformation, "DeckUI"
+        Exit Sub
+    End If
     If Presentations.Count = 0 Or Windows.Count = 0 Then
         MsgBox "Open a presentation first. In Protected View, click Enable Editing.", vbExclamation, "DeckUI"
         Exit Sub
