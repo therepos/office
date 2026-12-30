@@ -61,6 +61,50 @@ function Ok([string]$Msg)   { Write-Tag ' OK ' 'Green' $Msg }
 function Info([string]$Msg) { Write-Tag 'INFO' 'Gray' $Msg }
 function Warn([string]$Msg) { Write-Tag 'WARN' 'Yellow' $Msg }
 function Fail([string]$Msg) { Write-Tag 'FAIL' 'Red' $Msg }
+# The live line "[ /  ] Label  0:15", turning in place while $Work runs: the same as in therepos/windows and
+# therepos/proxmox. Returns what $Work returns; the time is in $script:LiveTime. $Work must not print or ask.
+$script:LiveTime = ''
+function Invoke-Live([string]$Label, [scriptblock]$Work) {
+    # PowerShell's own bar would draw over the line; Expand-Archive reads only the global setting
+    $global:ProgressPreference = 'SilentlyContinue'
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $live = $Host.Name -notlike '*ISE*'
+    try { if ([Console]::IsOutputRedirected) { $live = $false } } catch { $live = $false }
+    if ($live) {
+        # A second runspace draws it, so the download itself runs as usual
+        $stop = New-Object Threading.ManualResetEvent $false
+        $drawer = [PowerShell]::Create()
+        [void]$drawer.AddScript({
+            param($Label, $Stop, $Clock)
+            $width = 79; try { $width = [Math]::Max(40, [Console]::WindowWidth - 1) } catch {}
+            $color = [Console]::ForegroundColor
+            $n = 0
+            do {
+                $time = '  {0}:{1:00}' -f [int][Math]::Floor($Clock.Elapsed.TotalMinutes), $Clock.Elapsed.Seconds
+                $room = $width - 9 - $time.Length
+                $text = if ($Label.Length -gt $room) { $Label.Substring(0, $room) } else { $Label }
+                [Console]::ForegroundColor = 'Cyan'
+                [Console]::Write("`r  [ " + ('|', '/', '-', '\')[$n % 4] + '  ] ')
+                [Console]::ForegroundColor = $color
+                [Console]::Write($text)
+                [Console]::ForegroundColor = 'DarkGray'
+                [Console]::Write($time)
+                [Console]::ForegroundColor = $color
+                $n++
+            } while (-not $Stop.WaitOne(250))
+            [Console]::Write("`r" + (' ' * $width) + "`r")
+        }).AddArgument($Label).AddArgument($stop).AddArgument($clock)
+        $run = $drawer.BeginInvoke()
+    } else { Info $Label }
+    try { & $Work } finally {
+        if ($live) {
+            [void]$stop.Set()
+            try { [void]$drawer.EndInvoke($run) } catch {}
+            $drawer.Dispose(); $stop.Dispose()
+        }
+        $script:LiveTime = '{0}:{1:00}' -f [int][Math]::Floor($clock.Elapsed.TotalMinutes), $clock.Elapsed.Seconds
+    }
+}
 
 # >>> menukey
 # Option rows on screen since the banner (key, text, line), for Read-MenuKey's White key
@@ -247,7 +291,9 @@ function Get-Release {
     $best = $null; $bestV = $null
     try {
         try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
-        $list = Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=100" -Headers @{ 'User-Agent' = 'addin-setup' } -TimeoutSec 20 -ErrorAction Stop
+        $list = Invoke-Live 'Looking up the latest release' {
+            Invoke-RestMethod -Uri "https://api.github.com/repos/$Repo/releases?per_page=100" -Headers @{ 'User-Agent' = 'addin-setup' } -TimeoutSec 20 -ErrorAction Stop
+        }
         foreach ($r in $list) {
             if ($r.draft -or $r.prerelease -or "$($r.tag_name)" -notmatch '^v(\d+\.\d+\.\d+)$') { continue }
             $v = [version]$Matches[1]
@@ -274,10 +320,12 @@ function Get-AddinDir($Latest) {
     $dir = Join-Path $ToolDir 'download'
     New-Item -ItemType Directory -Path $ToolDir -Force -ErrorAction Stop | Out-Null
     if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction Stop }
-    $ProgressPreference = 'SilentlyContinue'
-    Invoke-WebRequest -Uri $Latest.Url -OutFile $zip -UseBasicParsing -ErrorAction Stop
-    try { Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force -ErrorAction Stop }
-    finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+    Invoke-Live "Downloading the add-ins  $($Latest.Version)" {
+        Invoke-WebRequest -Uri $Latest.Url -OutFile $zip -UseBasicParsing -ErrorAction Stop
+        try { Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force -ErrorAction Stop }
+        finally { Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue }
+    }
+    Ok "Downloaded the add-ins  $($Latest.Version)  $script:LiveTime"
     $script:AddinDir = Join-Path $dir 'addins'
     return $script:AddinDir
 }
@@ -456,7 +504,6 @@ function Install-Addin($a) {
     try {
         $src = Join-Path (Get-AddinDir $latest) $a.File
         if (-not (Test-Path -LiteralPath $src)) { throw "$($a.File) is not in the release" }
-        Ok "Downloaded $($a.File)  $ver"
     } catch {
         Fail "Download: $($_.Exception.Message)"
         return $false
@@ -465,7 +512,7 @@ function Install-Addin($a) {
         New-Item -ItemType Directory -Path $dir -Force -ErrorAction Stop | Out-Null
         Copy-Item -LiteralPath $src -Destination $dest -Force -ErrorAction Stop
         Unblock-File -LiteralPath $dest -ErrorAction SilentlyContinue
-        Ok "Copied to $dir"
+        Ok "Copied $($a.File) to $dir"
         # A pack loads after its add-in: Excel puts the group of the last one loaded at the right end of the tab
         if ($a.Parent) { Unregister-Excel $a.File }
         if ($a.App -eq 'Excel') { Register-Excel $dest }
