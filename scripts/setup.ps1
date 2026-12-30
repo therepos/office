@@ -709,7 +709,14 @@ function Show-Remove([string]$Screen) {
         }
         Write-Host ''
         $what = if ($picked.Count -eq 1) { 'this add-in' } else { "these $($picked.Count) add-ins" }
-        if (Read-Confirm "Remove $($what)?") { foreach ($it in $picked) { [void](Remove-Found $it) } } else { Info 'Nothing removed' }
+        if (Read-Confirm "Remove $($what)?") {
+            $n = 0
+            foreach ($it in $picked) { if (Remove-Found $it) { $n++ } }
+            if ($picked.Count -gt 1) {
+                $msg = "Completed: $n add-in$(if ($n -ne 1) { 's' }) removed$(if ($n -lt $picked.Count) { ", $($picked.Count - $n) failed" })"
+                if ($n -eq $picked.Count) { Ok $msg } else { Warn $msg }
+            }
+        } else { Info 'Nothing removed' }
         $marked = @{}; $last = '1'
         if ((Read-Footer) -eq '0') { return 'quit' }
     }
@@ -767,7 +774,7 @@ function Install-All([string]$Screen) {
         if (Install-Addin $a) { $n++ }
         Write-Host ''
     }
-    $msg = "$n of $($tops.Count) add-ins installed"
+    $msg = "Completed: $n add-in$(if ($n -ne 1) { 's' }) installed$(if ($n -lt $tops.Count) { ", $($tops.Count - $n) failed" })"
     if ($n -eq $tops.Count) { Ok $msg } else { Warn $msg }
     if ((Read-Footer) -eq '0') { return 'quit' }
 }
