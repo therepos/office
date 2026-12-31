@@ -44,3 +44,26 @@ These apply in every therepos repo. This repo's own rules, outside this section,
 - Check each edit landed before reporting it.
 - In cloud sessions use `gh api repos/...`: `gh pr` and other GraphQL commands are blocked there.
 <!-- END shared -->
+
+## Changes
+
+- `*.bas`, `*.cls`, `*.frm`: the code. A form (`.frm`) adds its controls in code. Edit and merge to `main`. Nothing
+  is built by hand.
+- `<add-in>.xml`: the ribbon. A button runs the macro named in its `tag`. A button without its macro stops the build.
+- `.xlam`, `.dotm`, `.ppam`: the shell the build starts from. Its own code is ignored, so it never needs updating.
+- New pack: copy `excelUI/packs/EY` to `excelUI/packs/<pack>` and add one row to `$Addins` in `scripts/setup.ps1`.
+- `scripts/setup.cmd` and `scripts/mksetup.ps1` make the `officeUIsetup.cmd` of each release. Its zip has the
+  add-ins too.
+- On every change to `main`, GitHub builds the add-ins, publishes them as one release and deletes merged branches.
+  The newest 2 releases stay. Other branches get a build check only.
+- The installer's keys are the same on every screen: `<` back, `>` more, `Esc` main menu, `0` exits.
+
+## Compile check
+
+- The build does not compile the code. To compile every module of `main`, paste this into PowerShell on a Windows
+  PC with Office: `irm https://raw.githubusercontent.com/therepos/office/main/scripts/compile-check.ps1 | iex`
+- Prints `PASS` per add-in, or the file and line of the error. Nothing is saved or installed.
+- `-Branch <name>` checks a branch before it is merged. `-Product excelUI, excelUI-EY` checks some add-ins only.
+  Both need `& ([scriptblock]::Create((irm <address>)))` in place of `| iex`.
+- Each Office app needs "Trust access to the VBA project object model" turned on once, under
+  File > Options > Trust Center > Trust Center Settings > Macro Settings.
